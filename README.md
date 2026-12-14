@@ -4,9 +4,6 @@
 
 **B2B Aquaculture Seed Exchange & Direct Settlement Platform**
 
-[[https://img.shields.io/badge/Web%20App-aquamark.pages.dev-0d9488?style=for-the-badge]](https://aquamark.pages.dev)
-[[https://img.shields.io/badge/Android%20APK-v1.0.0--beta-16a34a?style=for-the-badge]](https://github.com/nagavarunsandeep/AquaMark/releases)
-[[https://img.shields.io/badge/Language-English%20%7C%20%E0%B0%A4%E0%B1%86%E0%B0%B2%E0%B1%81%E0%B0%97%E0%B1%81-2563eb?style=for-the-badge]](#)
 
 Connecting **Shrimp Farmers (Buyers)**, **CAA-Verified Hatcheries (Sellers)**, and **Aquaculture Brokers** across Coastal Andhra Pradesh with transparent batch discovery, packing slot booking, and instant digital settlements.
 
