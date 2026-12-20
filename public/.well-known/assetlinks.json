@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "dev.pages.aquamark.twa",
+        "sha256_cert_fingerprints": ["F9:73:0B:7C:CC:85:C0:41:40:8A:50:90:67:20:F9:EC:0B:30:6A:5F:E2:8E:44:F6:38:6D:91:47:7B:EE:82:CF"]
+      }
+    }]
