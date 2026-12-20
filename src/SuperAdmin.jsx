@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
     ShieldCheck, Lock, LogOut, RefreshCw, Search, Download,
     Users, Building2, Package, Wallet, TrendingUp, CheckCircle2,
@@ -6,7 +6,7 @@ import {
     Eye, EyeOff, AlertTriangle, Send, Copy, Layers, Calendar,
     PhoneCall, MapPin, ExternalLink, ShieldAlert, BarChart3,
     Video, Printer, Award, Clock, ChevronRight, Filter,
-    Activity, Smartphone, Monitor, Tablet, Globe
+    Activity, Smartphone, Monitor, Tablet, Globe, Wifi, KeyRound
 } from 'lucide-react';
 import { supabase } from './supabaseClient';
 
@@ -68,6 +68,16 @@ export default function SuperAdmin() {
     const [liveConnStatus, setLiveConnStatus] = useState('connecting'); // connecting | live | error
     const [liveFilter, setLiveFilter] = useState('ALL'); // ALL | LOGGED_IN | GUEST | MOBILE | DESKTOP | APP
     const [liveTick, setLiveTick] = useState(Date.now());
+    const [selectedLiveVisitor, setSelectedLiveVisitor] = useState(null);
+    const [kickingSessionKey, setKickingSessionKey] = useState('');
+    const liveChannelRef = useRef(null);
+
+    // Admin User Password Inspector / Reset states
+    const [revealLegacyPass, setRevealLegacyPass] = useState(false);
+    const [resetPassInput, setResetPassInput] = useState('');
+    const [showResetPassInput, setShowResetPassInput] = useState(false);
+    const [resettingPass, setResettingPass] = useState(false);
+    const [lastIssuedPass, setLastIssuedPass] = useState('');
 
     useEffect(() => {
         if (!isUnlocked) {
@@ -79,6 +89,7 @@ export default function SuperAdmin() {
         const channel = supabase.channel('aquamark-live-visitors', {
             config: { presence: { key: adminKey } },
         });
+        liveChannelRef.current = channel;
 
         const syncVisitorsFromState = () => {
             try {
@@ -87,10 +98,11 @@ export default function SuperAdmin() {
                 Object.entries(state).forEach(([key, metas]) => {
                     if (String(key).startsWith('admin_observer_')) return;
                     if (!Array.isArray(metas) || metas.length === 0) return;
-                    // Use latest presence entry for this session key (supports compact 8-key + legacy payloads)
+                    // Use latest presence entry for this session key (supports compact 9-key + legacy payloads)
                     const latest = metas[metas.length - 1];
                     if (latest) {
                         const devParts = typeof latest.d === 'string' ? latest.d.split('|') : [];
+                        const extParts = typeof latest.x === 'string' ? latest.x.split('|') : [];
                         const role = latest.r || latest.role || 'guest';
                         const phone = latest.p ?? latest.phone ?? '';
                         const normalized = {
@@ -106,6 +118,14 @@ export default function SuperAdmin() {
                             browser: devParts[2] || latest.browser || 'Browser',
                             isApp: devParts.length >= 4 ? devParts[3] === '1' : Boolean(latest.isApp),
                             screen: devParts[4] ?? latest.screen ?? '',
+                            netType: extParts[0] || 'Online',
+                            downlink: extParts[1] || '',
+                            rtt: extParts[2] || '',
+                            saveData: extParts[3] === '1',
+                            deviceModel: extParts[4] || devParts[0] || 'Device',
+                            ram: extParts[5] || '',
+                            cores: extParts[6] || '',
+                            timezone: extParts[7] || '',
                             onlineSince: latest.s || latest.onlineSince || Date.now(),
                             lastSeenAt: latest.t || latest.lastSeenAt || Date.now(),
                         };
@@ -134,8 +154,79 @@ export default function SuperAdmin() {
 
         return () => {
             try { supabase.removeChannel(channel); } catch { }
+            liveChannelRef.current = null;
         };
     }, [isUnlocked]);
+
+    // Enterprise Web Crypto PBKDF2-SHA256 Hasher (matches App.jsx 100%)
+    const hashPasswordPbkdf2Admin = async (plainText) => {
+        const clean = String(plainText || '').trim();
+        if (!window.crypto?.subtle) return clean;
+        const saltBytes = window.crypto.getRandomValues(new Uint8Array(12));
+        const saltHex = Array.from(saltBytes).map((b) => b.toString(16).padStart(2, '0')).join('');
+        const enc = new TextEncoder();
+        const keyMat = await window.crypto.subtle.importKey('raw', enc.encode(clean), 'PBKDF2', false, ['deriveBits']);
+        const bits = await window.crypto.subtle.deriveBits({ name: 'PBKDF2', salt: saltBytes, iterations: 100000, hash: 'SHA-256' }, keyMat, 256);
+        const hashHex = Array.from(new Uint8Array(bits)).map((b) => b.toString(16).padStart(2, '0')).join('');
+        return `pbkdf2_v1$${saltHex}$${hashHex}`;
+    };
+
+    // Remote Force Logout via Supabase Realtime Broadcast (0 DB writes)
+    const handleForceLogoutVisitor = async (visitor, e) => {
+        if (e) e.stopPropagation();
+        if (!visitor) return;
+        const cleanPh = String(visitor.phone || '').replace(/\D/g, '').slice(-10);
+        if (!window.confirm(`Force logout "${visitor.name || 'User'}" (${cleanPh ? '+91 ' + cleanPh : 'Live session'}) immediately?`)) return;
+        const ch = liveChannelRef.current;
+        if (!ch) {
+            flash('Live channel not connected yet.');
+            return;
+        }
+        setKickingSessionKey(visitor.sessionKey || cleanPh);
+        try {
+            await ch.send({
+                type: 'broadcast',
+                event: 'admin_action',
+                payload: {
+                    action: 'force_logout',
+                    targetSession: visitor.sessionKey || '',
+                    targetPhone: cleanPh,
+                    targetRole: visitor.role || '',
+                    reason: 'You were logged out by AquaMark Admin.',
+                },
+            });
+            flash(`Force logout sent to ${visitor.name || 'user'}!`);
+        } catch {
+            flash('Failed to send force logout signal.');
+        } finally {
+            setTimeout(() => setKickingSessionKey(''), 1200);
+        }
+    };
+
+    // Admin Reset User Password (saves PBKDF2-SHA256 hash to app_users)
+    const handleAdminResetUserPassword = async (userObj) => {
+        const pwd = String(resetPassInput || '').trim();
+        if (pwd.length < 6) {
+            flash('New password must be at least 6 characters.');
+            return;
+        }
+        const dbKey = userObj.rawKey || userObj.phone;
+        setResettingPass(true);
+        try {
+            const hashed = await hashPasswordPbkdf2Admin(pwd);
+            const { error } = await supabase.from('app_users').update({ password: hashed }).eq('phone', dbKey);
+            if (error) throw error;
+            setUsersList((prev) => prev.map((u) => ((u.rawKey || u.phone) === dbKey ? { ...u, password: hashed } : u)));
+            setSelectedUser((prev) => (prev ? { ...prev, password: hashed } : prev));
+            setLastIssuedPass(pwd);
+            setResetPassInput('');
+            flash(`Password reset for ${userObj.name || 'user'} (saved securely with PBKDF2-SHA256)!`);
+        } catch (err) {
+            flash('Password reset failed: ' + (err?.message || 'Unknown error'));
+        } finally {
+            setResettingPass(false);
+        }
+    };
 
     useEffect(() => {
         if (!isUnlocked || activeTab !== 'live') return;
@@ -1260,7 +1351,7 @@ export default function SuperAdmin() {
                                                 <button
                                                     key={`${u.rawKey || u.phone}-${idx}`}
                                                     type="button"
-                                                    onClick={() => setSelectedUser(u)}
+                                                    onClick={() => { setSelectedUser(u); setRevealLegacyPass(false); setResetPassInput(''); setLastIssuedPass(''); }}
                                                     className={`w-full text-left p-2 rounded-lg border hover:border-teal-500 cursor-pointer ${cardBg}`}
                                                 >
                                                     <div className="font-bold truncate">{u.name}</div>
@@ -1519,7 +1610,11 @@ export default function SuperAdmin() {
                                         const cleanPh = String(v.phone || '').replace(/\D/g, '').slice(-10);
 
                                         return (
-                                            <div key={v.sessionKey} className={`rounded-2xl p-4 border space-y-3 ${cardBg}`}>
+                                            <div
+                                                key={v.sessionKey}
+                                                onClick={() => setSelectedLiveVisitor(v)}
+                                                className={`rounded-2xl p-4 border space-y-3 cursor-pointer hover:border-emerald-500 transition ${cardBg}`}
+                                            >
                                                 <div className="flex items-start justify-between gap-2">
                                                     <div className="min-w-0">
                                                         <div className="flex items-center gap-2 flex-wrap">
@@ -1535,24 +1630,30 @@ export default function SuperAdmin() {
                                                                 : 'Not logged in (browsing public page)'}
                                                         </p>
                                                     </div>
-                                                    <span className="text-[11px] font-mono font-bold text-emerald-500 shrink-0 inline-flex items-center gap-1">
-                                                        <Clock className="w-3.5 h-3.5" /> {formatOnlineDuration(v.onlineSince)}
-                                                    </span>
+                                                    <div className="flex items-center gap-1.5 shrink-0">
+                                                        <span className="text-[11px] font-mono font-bold text-emerald-500 inline-flex items-center gap-1">
+                                                            <Clock className="w-3.5 h-3.5" /> {formatOnlineDuration(v.onlineSince)}
+                                                        </span>
+                                                        <ChevronRight className="w-4 h-4 opacity-50" />
+                                                    </div>
                                                 </div>
 
                                                 <div className={`rounded-xl p-2.5 border grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] ${subBg}`}>
                                                     <div className="flex items-center gap-2 min-w-0">
                                                         {renderDeviceIcon(v.deviceType)}
                                                         <div className="min-w-0">
-                                                            <div className="font-bold truncate">{v.deviceType || 'Unknown'} • {v.os || 'OS'}</div>
+                                                            <div className="font-bold truncate">{v.deviceModel || v.deviceType || 'Unknown'} • {v.os || 'OS'}</div>
                                                             <div className="opacity-70 truncate">
                                                                 {v.browser || 'Browser'}{v.screen ? ` • ${v.screen}` : ''}
                                                             </div>
                                                         </div>
                                                     </div>
                                                     <div className="flex items-center justify-between sm:justify-end gap-1.5 flex-wrap">
+                                                        <span className="px-2 py-0.5 rounded-lg font-bold text-[10px] bg-violet-500/15 text-violet-400 inline-flex items-center gap-1">
+                                                            <Wifi className="w-3 h-3" /> {v.netType || 'Online'}{v.downlink ? ` • ${v.downlink}` : ''}
+                                                        </span>
                                                         <span className={`px-2 py-0.5 rounded-lg font-bold text-[10px] ${v.isApp ? 'bg-emerald-500/15 text-emerald-500' : 'bg-sky-500/15 text-sky-500'}`}>
-                                                            {v.isApp ? 'Installed App (PWA)' : 'Web Browser'}
+                                                            {v.isApp ? 'App (PWA)' : 'Browser'}
                                                         </span>
                                                         <span className="px-2 py-0.5 rounded-lg font-bold text-[10px] bg-slate-500/15 truncate max-w-[160px]" title={v.currentView || 'Site'}>
                                                             {v.currentView || 'AquaMark'}
@@ -1560,24 +1661,39 @@ export default function SuperAdmin() {
                                                     </div>
                                                 </div>
 
-                                                {v.isLoggedIn && cleanPh.length === 10 && (
-                                                    <div className="flex items-center gap-2 pt-1">
-                                                        <a
-                                                            href={`tel:+91${cleanPh}`}
-                                                            className={`px-3 py-1.5 rounded-xl border text-[11px] font-bold inline-flex items-center gap-1.5 ${subBg}`}
-                                                        >
-                                                            <PhoneCall className="w-3.5 h-3.5 text-emerald-500" /> Call
-                                                        </a>
-                                                        <a
-                                                            href={`https://wa.me/91${cleanPh}?text=${encodeURIComponent(`Hello ${v.name || ''}, this is AquaMark Support.`)}`}
-                                                            target="_blank"
-                                                            rel="noopener noreferrer"
-                                                            className="px-3 py-1.5 rounded-xl bg-green-600 hover:bg-green-700 text-white text-[11px] font-bold inline-flex items-center gap-1.5"
-                                                        >
-                                                            <Send className="w-3.5 h-3.5" /> WhatsApp
-                                                        </a>
+                                                <div className="flex items-center justify-between gap-2 pt-1 flex-wrap">
+                                                    <div className="flex items-center gap-2 flex-wrap">
+                                                        {v.isLoggedIn && cleanPh.length === 10 && (
+                                                            <>
+                                                                <a
+                                                                    href={`tel:+91${cleanPh}`}
+                                                                    onClick={(e) => e.stopPropagation()}
+                                                                    className={`px-3 py-1.5 rounded-xl border text-[11px] font-bold inline-flex items-center gap-1.5 ${subBg}`}
+                                                                >
+                                                                    <PhoneCall className="w-3.5 h-3.5 text-emerald-500" /> Call
+                                                                </a>
+                                                                <a
+                                                                    href={`https://wa.me/91${cleanPh}?text=${encodeURIComponent(`Hello ${v.name || ''}, this is AquaMark Support.`)}`}
+                                                                    target="_blank"
+                                                                    rel="noopener noreferrer"
+                                                                    onClick={(e) => e.stopPropagation()}
+                                                                    className="px-3 py-1.5 rounded-xl bg-green-600 hover:bg-green-700 text-white text-[11px] font-bold inline-flex items-center gap-1.5"
+                                                                >
+                                                                    <Send className="w-3.5 h-3.5" /> WhatsApp
+                                                                </a>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={(e) => handleForceLogoutVisitor(v, e)}
+                                                                    disabled={kickingSessionKey === v.sessionKey}
+                                                                    className="px-3 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-500 text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer transition"
+                                                                >
+                                                                    <LogOut className="w-3.5 h-3.5" /> {kickingSessionKey === v.sessionKey ? 'Logging out...' : 'Force Logout'}
+                                                                </button>
+                                                            </>
+                                                        )}
                                                     </div>
-                                                )}
+                                                    <span className="text-[10px] font-bold text-emerald-500/80 ml-auto">Tap for full details →</span>
+                                                </div>
                                             </div>
                                         );
                                     })}
@@ -1963,8 +2079,8 @@ export default function SuperAdmin() {
                                             <p className="font-mono opacity-75">+91 {cleanPh}</p>
                                         </div>
                                         <div className="flex items-center gap-2">
-                                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${isHashed ? 'bg-emerald-500/15 text-emerald-500' : 'bg-amber-500/15 text-amber-500'}`}>
-                                                {isHashed ? '🔒 Hashed' : 'Legacy'}
+                                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold inline-flex items-center gap-1 ${isHashed ? 'bg-emerald-500/15 text-emerald-500' : 'bg-amber-500/15 text-amber-500'}`}>
+                                                <KeyRound className="w-3 h-3" /> {isHashed ? 'Encrypted • Reset' : 'Legacy Pass'}
                                             </span>
                                             <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase ${u.role === 'seller' ? 'bg-teal-500/15 text-teal-500' : u.role === 'mediator' ? 'bg-indigo-500/15 text-indigo-500' : 'bg-emerald-500/15 text-emerald-500'
                                                 }`}>
@@ -2642,7 +2758,7 @@ export default function SuperAdmin() {
             })()}
 
             {/* ================================================================
-          MODAL 3: USER FULL-DETAIL INSPECTOR
+          MODAL 3: USER FULL-DETAIL INSPECTOR & PASSWORD MANAGEMENT
          ================================================================ */}
             {selectedUser && (() => {
                 const cleanPh = String(selectedUser.phone || '').replace(/^(buyer|seller|mediator)_/, '');
@@ -2650,12 +2766,23 @@ export default function SuperAdmin() {
                     (b) => b.farmerPhone === cleanPh || b.hatcheryOwnerPhone === cleanPh || b.brokerPhone === cleanPh
                 );
                 const totalVol = userBks.filter((b) => b.packingStatus !== 'CANCELLED').reduce((s, b) => s + (Number(b.totalSeedCost) || 0), 0);
+                const isHashed = String(selectedUser.password || '').startsWith('pbkdf2_v1$');
+                const liveMatch = liveVisitors.find(
+                    (v) => String(v.phone || '').replace(/\D/g, '').slice(-10) === cleanPh && v.role === selectedUser.role
+                );
                 return (
                     <div className="fixed inset-0 bg-slate-950/75 backdrop-blur-xs z-50 flex items-center justify-center p-3 sm:p-4">
-                        <div className={`rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl border space-y-4 ${cardBg}`}>
+                        <div className={`rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl border space-y-4 max-h-[90vh] overflow-y-auto ${cardBg}`}>
                             <div className="flex items-start justify-between gap-2 border-b border-slate-500/20 pb-3">
                                 <div>
-                                    <span className="uppercase text-[10px] font-extrabold text-teal-500">{selectedUser.role}</span>
+                                    <div className="flex items-center gap-2">
+                                        <span className="uppercase text-[10px] font-extrabold text-teal-500">{selectedUser.role}</span>
+                                        {liveMatch && (
+                                            <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-500 inline-flex items-center gap-1">
+                                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" /> LIVE NOW
+                                            </span>
+                                        )}
+                                    </div>
                                     <h3 className="font-extrabold text-base">{selectedUser.name || 'Unnamed User'}</h3>
                                 </div>
                                 <button type="button" onClick={() => setSelectedUser(null)} className="opacity-60 hover:opacity-100 font-bold cursor-pointer p-1">✕</button>
@@ -2663,21 +2790,233 @@ export default function SuperAdmin() {
 
                             <div className="text-xs space-y-2">
                                 <div className="flex justify-between py-1 border-b border-slate-500/15"><span>Mobile:</span><b className="font-mono">+91 {cleanPh}</b></div>
-                                <div className="flex justify-between py-1 border-b border-slate-500/15"><span>Password Security:</span><b className={String(selectedUser.password || '').startsWith('pbkdf2_v1$') ? 'text-emerald-500' : 'text-amber-500'}>{String(selectedUser.password || '').startsWith('pbkdf2_v1$') ? 'PBKDF2-SHA256 Hashed' : 'Legacy (Auto-upgrades on login)'}</b></div>
+                                <div className="flex justify-between py-1 border-b border-slate-500/15">
+                                    <span>Password Security:</span>
+                                    <b className={isHashed ? 'text-emerald-500' : 'text-amber-500'}>
+                                        {isHashed ? '🔒 PBKDF2-SHA256 Encrypted' : '⚠️ Legacy Unhashed'}
+                                    </b>
+                                </div>
+                                {!isHashed && selectedUser.password && (
+                                    <div className="flex items-center justify-between py-1.5 px-2.5 rounded-xl bg-amber-500/10 border border-amber-500/25">
+                                        <span className="font-bold text-amber-500">Legacy Password:</span>
+                                        <div className="flex items-center gap-2">
+                                            <code className="font-mono font-extrabold text-xs">
+                                                {revealLegacyPass ? selectedUser.password : '••••••••'}
+                                            </code>
+                                            <button
+                                                type="button"
+                                                onClick={() => setRevealLegacyPass((v) => !v)}
+                                                className="opacity-75 hover:opacity-100 cursor-pointer"
+                                                title={revealLegacyPass ? 'Hide' : 'Show'}
+                                            >
+                                                {revealLegacyPass ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                                            </button>
+                                        </div>
+                                    </div>
+                                )}
                                 <div className="flex justify-between py-1 border-b border-slate-500/15"><span>Related Bookings:</span><b>{userBks.length} Orders (₹{totalVol.toLocaleString('en-IN')})</b></div>
                                 <div className="flex justify-between py-1"><span>Last Login:</span><b>{selectedUser.last_login ? new Date(selectedUser.last_login).toLocaleString('en-IN') : '-'}</b></div>
+                            </div>
+
+                            {/* Admin Reset Password Box (Secure PBKDF2-SHA256) */}
+                            <div className={`rounded-xl p-3 border space-y-2.5 text-xs ${subBg}`}>
+                                <div className="flex items-center justify-between gap-2">
+                                    <span className="font-extrabold flex items-center gap-1.5">
+                                        <KeyRound className="w-3.5 h-3.5 text-teal-500" /> Admin Password Reset
+                                    </span>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            const rnd = `AQM${Math.floor(1000 + Math.random() * 9000)}`;
+                                            setResetPassInput(rnd);
+                                            setShowResetPassInput(true);
+                                        }}
+                                        className="text-[10px] font-bold text-teal-500 hover:underline cursor-pointer"
+                                    >
+                                        Generate Random
+                                    </button>
+                                </div>
+                                <p className="text-[11px] opacity-70 leading-relaxed">
+                                    {isHashed
+                                        ? 'Passwords are one-way encrypted (PBKDF2-SHA256) for user privacy and cannot be decoded. Set a new temporary password below if the user needs help logging in.'
+                                        : 'Set a new password below to upgrade this legacy account to PBKDF2-SHA256 encryption.'}
+                                </p>
+                                <div className="flex items-center gap-2">
+                                    <div className="relative flex-1">
+                                        <input
+                                            type={showResetPassInput ? 'text' : 'password'}
+                                            value={resetPassInput}
+                                            onChange={(e) => setResetPassInput(e.target.value)}
+                                            placeholder="New password (min 6 chars)"
+                                            className={`w-full rounded-lg border px-2.5 py-1.5 pr-8 text-xs font-mono ${cardBg}`}
+                                        />
+                                        <button
+                                            type="button"
+                                            onClick={() => setShowResetPassInput((v) => !v)}
+                                            className="absolute right-2 top-1/2 -translate-y-1/2 opacity-60 hover:opacity-100 cursor-pointer"
+                                        >
+                                            {showResetPassInput ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                                        </button>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        disabled={resettingPass || resetPassInput.trim().length < 6}
+                                        onClick={() => handleAdminResetUserPassword(selectedUser)}
+                                        className="px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 disabled:opacity-45 text-white font-bold text-xs cursor-pointer shrink-0"
+                                    >
+                                        {resettingPass ? 'Saving...' : 'Set'}
+                                    </button>
+                                </div>
+                                {lastIssuedPass && (
+                                    <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-500 text-[11px]">
+                                        <span>New Password: <b className="font-mono">{lastIssuedPass}</b></span>
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                navigator.clipboard?.writeText(lastIssuedPass);
+                                                flash('Temporary password copied!');
+                                            }}
+                                            className="inline-flex items-center gap-1 font-bold underline cursor-pointer"
+                                        >
+                                            <Copy className="w-3 h-3" /> Copy
+                                        </button>
+                                    </div>
+                                )}
                             </div>
 
                             <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-500/20 text-xs">
                                 <a href={`tel:+91${cleanPh}`} className={`py-2 px-3 rounded-xl border font-bold inline-flex items-center justify-center gap-1.5 ${subBg}`}>
                                     <PhoneCall className="w-3.5 h-3.5 text-teal-500" /> Call User
                                 </a>
-                                <button type="button" onClick={() => openWhatsApp(cleanPh, `Hello ${selectedUser.name}, AquaMark Support here.`)} className="bg-green-600 text-white py-2 px-3 rounded-xl font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer">
+                                <button type="button" onClick={() => openWhatsApp(cleanPh, lastIssuedPass ? `Hello ${selectedUser.name}, your temporary AquaMark password is: ${lastIssuedPass} (please change it after login).` : `Hello ${selectedUser.name}, AquaMark Support here.`)} className="bg-green-600 text-white py-2 px-3 rounded-xl font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer">
                                     <Send className="w-3.5 h-3.5" /> WhatsApp
                                 </button>
+                                {liveMatch && (
+                                    <button
+                                        type="button"
+                                        onClick={(e) => handleForceLogoutVisitor(liveMatch, e)}
+                                        className="col-span-2 bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-500 py-2 px-3 rounded-xl font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                                    >
+                                        <LogOut className="w-3.5 h-3.5" /> Force Logout Active Session
+                                    </button>
+                                )}
                                 <button type="button" onClick={() => handleDeleteUser(selectedUser)} className="col-span-2 bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-500 py-2 px-3 rounded-xl font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer">
                                     <Trash2 className="w-3.5 h-3.5" /> Remove Account
                                 </button>
+                            </div>
+                        </div>
+                    </div>
+                );
+            })()}
+
+            {/* ================================================================
+          MODAL 4: LIVE VISITOR FULL-DETAIL INSPECTOR (DEVICE + NETWORK + FORCE LOGOUT)
+         ================================================================ */}
+            {selectedLiveVisitor && (() => {
+                const liveFresh = liveVisitors.find((v) => v.sessionKey === selectedLiveVisitor.sessionKey);
+                const v = liveFresh || selectedLiveVisitor;
+                const isStillOnline = Boolean(liveFresh);
+                const cleanPh = String(v.phone || '').replace(/\D/g, '').slice(-10);
+                const matchedAccount = v.isLoggedIn
+                    ? usersList.find((u) => String(u.phone || '').replace(/^(buyer|seller|mediator)_/, '') === cleanPh && u.role === v.role)
+                    : null;
+
+                return (
+                    <div className="fixed inset-0 bg-slate-950/75 backdrop-blur-xs z-50 flex items-center justify-center p-3 sm:p-4">
+                        <div className={`rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl border space-y-4 max-h-[90vh] overflow-y-auto ${cardBg}`}>
+                            <div className="flex items-start justify-between gap-2 border-b border-slate-500/20 pb-3">
+                                <div className="min-w-0">
+                                    <div className="flex items-center gap-2 flex-wrap">
+                                        <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full inline-flex items-center gap-1 ${isStillOnline ? 'bg-emerald-500/15 text-emerald-500' : 'bg-rose-500/15 text-rose-500'}`}>
+                                            <span className={`w-1.5 h-1.5 rounded-full ${isStillOnline ? 'bg-emerald-500 animate-pulse' : 'bg-rose-500'}`} />
+                                            {isStillOnline ? 'ONLINE NOW' : 'WENT OFFLINE'}
+                                        </span>
+                                        <span className="uppercase text-[10px] font-extrabold text-teal-500">{v.role || 'guest'}</span>
+                                    </div>
+                                    <h3 className="font-extrabold text-base mt-1 truncate">{v.name || 'Guest Visitor'}</h3>
+                                    <p className="text-[11px] opacity-70 truncate">
+                                        {v.isLoggedIn ? `+91 ${cleanPh}${v.email ? ` • ${v.email}` : ''}` : 'Browsing without login (Guest Session)'}
+                                    </p>
+                                </div>
+                                <button type="button" onClick={() => setSelectedLiveVisitor(null)} className="opacity-60 hover:opacity-100 font-bold cursor-pointer p-1">✕</button>
+                            </div>
+
+                            {/* Session & Current Page */}
+                            <div className={`rounded-xl p-3 border text-xs space-y-1.5 ${subBg}`}>
+                                <div className="font-extrabold text-[11px] uppercase tracking-wider opacity-60 mb-1">Live Activity</div>
+                                <div className="flex justify-between gap-2"><span className="opacity-70">Current Screen / Tab:</span><b className="text-right text-teal-500">{v.currentView || 'AquaMark'}</b></div>
+                                <div className="flex justify-between gap-2"><span className="opacity-70">Online Duration:</span><b className="font-mono text-emerald-500">{formatOnlineDuration(v.onlineSince)}</b></div>
+                                <div className="flex justify-between gap-2"><span className="opacity-70">Last Activity:</span><b>{v.lastSeenAt ? new Date(v.lastSeenAt).toLocaleTimeString('en-IN') : '-'}</b></div>
+                                <div className="flex justify-between gap-2"><span className="opacity-70">Session ID:</span><b className="font-mono text-[10px] opacity-80">{v.sessionKey}</b></div>
+                            </div>
+
+                            {/* Mobile & Hardware Details */}
+                            <div className={`rounded-xl p-3 border text-xs space-y-1.5 ${subBg}`}>
+                                <div className="font-extrabold text-[11px] uppercase tracking-wider opacity-60 mb-1">Device & Mobile Hardware</div>
+                                <div className="flex justify-between gap-2"><span className="opacity-70">Device Type & Model:</span><b className="text-right">{v.deviceType || 'Unknown'} • {v.deviceModel || 'Device'}</b></div>
+                                <div className="flex justify-between gap-2"><span className="opacity-70">Operating System:</span><b>{v.os || 'Unknown'}</b></div>
+                                <div className="flex justify-between gap-2"><span className="opacity-70">Browser / App Mode:</span><b>{v.browser || 'Browser'} ({v.isApp ? 'Installed App PWA' : 'Web Browser'})</b></div>
+                                <div className="flex justify-between gap-2"><span className="opacity-70">Screen Resolution:</span><b className="font-mono">{v.screen || 'Not reported'}</b></div>
+                                {(v.ram || v.cores) && (
+                                    <div className="flex justify-between gap-2"><span className="opacity-70">Hardware (RAM / CPU):</span><b>{[v.ram, v.cores].filter(Boolean).join(' • ')}</b></div>
+                                )}
+                                {v.timezone && (
+                                    <div className="flex justify-between gap-2"><span className="opacity-70">Timezone:</span><b>{v.timezone}</b></div>
+                                )}
+                            </div>
+
+                            {/* Network Connection Details */}
+                            <div className={`rounded-xl p-3 border text-xs space-y-1.5 ${subBg}`}>
+                                <div className="font-extrabold text-[11px] uppercase tracking-wider opacity-60 mb-1 flex items-center gap-1.5">
+                                    <Wifi className="w-3.5 h-3.5 text-violet-400" /> Network Connection
+                                </div>
+                                <div className="flex justify-between gap-2"><span className="opacity-70">Connection Type:</span><b className="text-violet-400">{v.netType || 'Online'}</b></div>
+                                <div className="flex justify-between gap-2"><span className="opacity-70">Est. Download Speed:</span><b className="font-mono">{v.downlink || 'Browser restricted (iOS/Safari)'}</b></div>
+                                <div className="flex justify-between gap-2"><span className="opacity-70">Network Latency (RTT):</span><b className="font-mono">{v.rtt || 'Not reported'}</b></div>
+                                <div className="flex justify-between gap-2"><span className="opacity-70">Data Saver Mode:</span><b>{v.saveData ? 'ON (Low Data)' : 'OFF'}</b></div>
+                            </div>
+
+                            {/* Admin Controls */}
+                            <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-500/20 text-xs">
+                                {v.isLoggedIn && cleanPh.length === 10 && (
+                                    <>
+                                        <a href={`tel:+91${cleanPh}`} className={`py-2 px-3 rounded-xl border font-bold inline-flex items-center justify-center gap-1.5 ${subBg}`}>
+                                            <PhoneCall className="w-3.5 h-3.5 text-emerald-500" /> Call
+                                        </a>
+                                        <button
+                                            type="button"
+                                            onClick={() => openWhatsApp(cleanPh, `Hello ${v.name || ''}, this is AquaMark Support.`)}
+                                            className="bg-green-600 text-white py-2 px-3 rounded-xl font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                                        >
+                                            <Send className="w-3.5 h-3.5" /> WhatsApp
+                                        </button>
+                                    </>
+                                )}
+                                {matchedAccount && (
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setSelectedLiveVisitor(null);
+                                            setSelectedUser(matchedAccount);
+                                            setRevealLegacyPass(false);
+                                            setResetPassInput('');
+                                            setLastIssuedPass('');
+                                        }}
+                                        className={`col-span-2 py-2 px-3 rounded-xl border font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer ${subBg}`}
+                                    >
+                                        <KeyRound className="w-3.5 h-3.5 text-teal-500" /> Open Account & Password Controls
+                                    </button>
+                                )}
+                                {v.isLoggedIn && isStillOnline && (
+                                    <button
+                                        type="button"
+                                        onClick={(e) => handleForceLogoutVisitor(v, e)}
+                                        disabled={kickingSessionKey === v.sessionKey}
+                                        className="col-span-2 bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-500 py-2.5 px-3 rounded-xl font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                                    >
+                                        <LogOut className="w-4 h-4" /> {kickingSessionKey === v.sessionKey ? 'Sending Force Logout...' : 'Force Logout This User Now'}
+                                    </button>
+                                )}
                             </div>
                         </div>
                     </div>

@@ -1056,11 +1056,38 @@ function detectVisitorDeviceInfo() {
     const deviceType = isTablet ? 'Tablet' : isMobile ? 'Mobile' : 'Desktop';
 
     let os = 'Other OS';
-    if (/Android/i.test(ua)) os = 'Android';
-    else if (/iPhone|iPad|iPod/i.test(ua) || isIpad) os = 'iOS';
+    if (/Android/i.test(ua)) {
+      const m = ua.match(/Android\s+([0-9.]+)/i);
+      os = m ? `Android ${m[1]}` : 'Android';
+    } else if (/iPhone|iPad|iPod/i.test(ua) || isIpad) {
+      const m = ua.match(/OS\s+([0-9_]+)/i);
+      os = m ? `iOS ${m[1].replace(/_/g, '.')}` : 'iOS';
+    } else if (/Windows NT 10/i.test(ua)) os = 'Windows 10/11';
     else if (/Windows/i.test(ua)) os = 'Windows';
     else if (/Mac OS X|Macintosh/i.test(ua)) os = 'macOS';
     else if (/Linux/i.test(ua)) os = 'Linux';
+
+    // Mobile brand / model hint from User-Agent
+    let model = deviceType;
+    if (/iPhone/i.test(ua)) model = 'Apple iPhone';
+    else if (isIpad) model = 'Apple iPad';
+    else if (/SM-[A-Z0-9]+/i.test(ua)) model = `Samsung (${(ua.match(/SM-[A-Z0-9]+/i) || [''])[0]})`;
+    else if (/Samsung/i.test(ua)) model = 'Samsung';
+    else if (/OnePlus|CPH2|LE2|NE2|IN2/i.test(ua)) model = 'OnePlus';
+    else if (/Pixel\s?[0-9a-zA-Z]*/i.test(ua)) model = (ua.match(/Pixel\s?[0-9a-zA-Z]*/i) || ['Google Pixel'])[0].trim();
+    else if (/Redmi|POCO|Mi\s|M2[01]|220|230|240/i.test(ua)) model = 'Xiaomi / Redmi';
+    else if (/Vivo|V2[0-4]/i.test(ua)) model = 'Vivo';
+    else if (/OPPO|CPH1/i.test(ua)) model = 'Oppo';
+    else if (/Realme|RMX/i.test(ua)) model = 'Realme';
+    else if (/Moto|Motorola/i.test(ua)) model = 'Motorola';
+    else if (/Nothing/i.test(ua)) model = 'Nothing Phone';
+    else if (/Android/i.test(ua)) {
+      const androidModel = ua.match(/Android\s+[0-9.]+;\s*([^;)]+)/i);
+      model = androidModel && androidModel[1] && !/^K$/i.test(androidModel[1].trim())
+        ? androidModel[1].trim().slice(0, 28)
+        : 'Android Mobile';
+    } else if (/Macintosh/i.test(ua)) model = 'Mac Computer';
+    else if (/Windows/i.test(ua)) model = 'Windows PC';
 
     let browser = 'Browser';
     if (/Edg\//i.test(ua)) browser = 'Edge';
@@ -1077,9 +1104,29 @@ function detectVisitorDeviceInfo() {
     );
     const screenRes = window.screen ? `${window.screen.width}×${window.screen.height}` : '';
 
-    return { deviceType, os, browser, isApp: isStandalone, screen: screenRes };
+    // Network Connection Details (Browser Network Information API)
+    const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+    const eff = conn?.effectiveType ? String(conn.effectiveType).toUpperCase() : '';
+    const rawType = conn?.type && conn.type !== 'unknown' ? String(conn.type).toUpperCase() : '';
+    const netType = rawType && eff && rawType !== eff
+      ? `${rawType} (${eff})`
+      : (eff || rawType || (navigator.onLine ? 'Online' : 'Offline'));
+    const downlink = typeof conn?.downlink === 'number' && conn.downlink > 0 ? `${conn.downlink} Mbps` : '';
+    const rtt = typeof conn?.rtt === 'number' && conn.rtt > 0 ? `${conn.rtt} ms` : '';
+    const saveData = Boolean(conn?.saveData);
+    const ram = navigator.deviceMemory ? `${navigator.deviceMemory} GB` : '';
+    const cores = navigator.hardwareConcurrency ? `${navigator.hardwareConcurrency} cores` : '';
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+
+    return {
+      deviceType, os, browser, isApp: isStandalone, screen: screenRes,
+      model, netType, downlink, rtt, saveData, ram, cores, tz
+    };
   } catch {
-    return { deviceType: 'Unknown', os: 'Unknown', browser: 'Browser', isApp: false, screen: '' };
+    return {
+      deviceType: 'Unknown', os: 'Unknown', browser: 'Browser', isApp: false, screen: '',
+      model: 'Device', netType: 'Online', downlink: '', rtt: '', saveData: false, ram: '', cores: '', tz: ''
+    };
   }
 }
 
@@ -1780,6 +1827,8 @@ function AquaMarkApp() {
   const presenceChannelRef = useRef(null);
   const presenceStartedAtRef = useRef(Date.now());
   const presenceSidRef = useRef(getAquaMarkVisitorSessionId());
+  const currentUserLiveRef = useRef(currentUser);
+  currentUserLiveRef.current = currentUser;
 
   const buildLivePresencePayload = () => {
     const dev = detectVisitorDeviceInfo();
@@ -1799,14 +1848,16 @@ function AquaMarkApp() {
       }
     }
     const userKey = currentUser ? `${currentUser.phone}_${currentUser.role}` : '';
-    // Compact 8-key payload (stays safely under Supabase Realtime Presence's 10-key limit)
+    const safePipe = (val) => String(val || '').replace(/\|/g, '/');
+    // Compact 9-key payload (stays safely under Supabase Realtime Presence's 10-key limit)
     return {
       n: currentUser?.name || 'Guest Visitor',
       r: currentUser?.role || 'guest',
       p: currentUser?.phone || '',
       e: currentUser ? (userEmails?.[userKey] || currentUser?.email || '') : '',
       v: currentView,
-      d: `${dev.deviceType}|${dev.os}|${dev.browser}|${dev.isApp ? '1' : '0'}|${dev.screen || ''}`,
+      d: `${safePipe(dev.deviceType)}|${safePipe(dev.os)}|${safePipe(dev.browser)}|${dev.isApp ? '1' : '0'}|${safePipe(dev.screen)}`,
+      x: `${safePipe(dev.netType)}|${safePipe(dev.downlink)}|${safePipe(dev.rtt)}|${dev.saveData ? '1' : '0'}|${safePipe(dev.model)}|${safePipe(dev.ram)}|${safePipe(dev.cores)}|${safePipe(dev.tz)}`,
       s: presenceStartedAtRef.current,
       t: Date.now()
     };
@@ -1818,6 +1869,32 @@ function AquaMarkApp() {
     });
     presenceChannelRef.current = ch;
 
+    // Listen for Super Admin real-time remote actions (e.g. Force Logout)
+    ch.on('broadcast', { event: 'admin_action' }, ({ payload }) => {
+      if (!payload) return;
+      const cur = currentUserLiveRef.current;
+      const matchSession = payload.targetSession && payload.targetSession === presenceSidRef.current;
+      const cleanCurPhone = String(cur?.phone || '').replace(/\D/g, '').slice(-10);
+      const cleanTargetPhone = String(payload.targetPhone || '').replace(/\D/g, '').slice(-10);
+      const matchUser = Boolean(
+        cleanTargetPhone && cur && cleanCurPhone === cleanTargetPhone &&
+        (!payload.targetRole || cur.role === payload.targetRole)
+      );
+      if (payload.action === 'force_logout' && (matchSession || matchUser)) {
+        try {
+          sessionStorage.removeItem('aqm_signed_session');
+          localStorage.removeItem('aqm_v11_current_user');
+        } catch { }
+        setCurrentUser(null);
+        setWaVerifiedDone(false);
+        setIsVerifyingWa(false);
+        setLoginPassword('');
+        setSelectedBatch(null);
+        setModalError('');
+        showToast(payload.reason || 'You were logged out by AquaMark Admin.');
+      }
+    });
+
     ch.subscribe(async (status) => {
       if (status === 'SUBSCRIBED') {
         try {
@@ -1826,6 +1903,14 @@ function AquaMarkApp() {
       }
     });
 
+    const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+    const handleNetChange = () => {
+      try { ch.track(buildLivePresencePayload()); } catch { }
+    };
+    if (conn && typeof conn.addEventListener === 'function') {
+      conn.addEventListener('change', handleNetChange);
+    }
+
     const handleBeforeUnload = () => {
       try { ch.untrack(); } catch { }
     };
@@ -1833,6 +1918,9 @@ function AquaMarkApp() {
 
     return () => {
       window.removeEventListener('beforeunload', handleBeforeUnload);
+      if (conn && typeof conn.removeEventListener === 'function') {
+        conn.removeEventListener('change', handleNetChange);
+      }
       try { ch.untrack(); } catch { }
       try { supabase.removeChannel(ch); } catch { }
       presenceChannelRef.current = null;
