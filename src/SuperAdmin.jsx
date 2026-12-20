@@ -87,10 +87,29 @@ export default function SuperAdmin() {
                 Object.entries(state).forEach(([key, metas]) => {
                     if (String(key).startsWith('admin_observer_')) return;
                     if (!Array.isArray(metas) || metas.length === 0) return;
-                    // Use latest presence entry for this session key
+                    // Use latest presence entry for this session key (supports compact 8-key + legacy payloads)
                     const latest = metas[metas.length - 1];
                     if (latest) {
-                        list.push({ ...latest, sessionKey: key });
+                        const devParts = typeof latest.d === 'string' ? latest.d.split('|') : [];
+                        const role = latest.r || latest.role || 'guest';
+                        const phone = latest.p ?? latest.phone ?? '';
+                        const normalized = {
+                            sessionKey: key,
+                            name: latest.n || latest.name || 'Guest Visitor',
+                            role,
+                            isLoggedIn: typeof latest.isLoggedIn === 'boolean' ? latest.isLoggedIn : (role !== 'guest' || Boolean(phone)),
+                            phone,
+                            email: latest.e ?? latest.email ?? '',
+                            currentView: latest.v || latest.currentView || 'AquaMark',
+                            deviceType: devParts[0] || latest.deviceType || 'Unknown',
+                            os: devParts[1] || latest.os || 'OS',
+                            browser: devParts[2] || latest.browser || 'Browser',
+                            isApp: devParts.length >= 4 ? devParts[3] === '1' : Boolean(latest.isApp),
+                            screen: devParts[4] ?? latest.screen ?? '',
+                            onlineSince: latest.s || latest.onlineSince || Date.now(),
+                            lastSeenAt: latest.t || latest.lastSeenAt || Date.now(),
+                        };
+                        list.push(normalized);
                     }
                 });
                 list.sort((a, b) => (Number(b.lastSeenAt || b.onlineSince || 0) - Number(a.lastSeenAt || a.onlineSince || 0)));
