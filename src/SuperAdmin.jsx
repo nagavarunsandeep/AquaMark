@@ -5,7 +5,8 @@ import {
     PauseCircle, PlayCircle, Trash2, Megaphone, Sun, Moon,
     Eye, EyeOff, AlertTriangle, Send, Copy, Layers, Calendar,
     PhoneCall, MapPin, ExternalLink, ShieldAlert, BarChart3,
-    Video, Printer, Award, Clock, ChevronRight, Filter
+    Video, Printer, Award, Clock, ChevronRight, Filter,
+    Activity, Smartphone, Monitor, Tablet, Globe
 } from 'lucide-react';
 import { supabase } from './supabaseClient';
 
@@ -61,6 +62,77 @@ export default function SuperAdmin() {
     const [broadcastTitle, setBroadcastTitle] = useState('');
     const [broadcastMsg, setBroadcastMsg] = useState('');
     const [sendingBroadcast, setSendingBroadcast] = useState(false);
+
+    // Live Visitors (Supabase Realtime Presence — 0 DB writes, instant live updates)
+    const [liveVisitors, setLiveVisitors] = useState([]);
+    const [liveConnStatus, setLiveConnStatus] = useState('connecting'); // connecting | live | error
+    const [liveFilter, setLiveFilter] = useState('ALL'); // ALL | LOGGED_IN | GUEST | MOBILE | DESKTOP | APP
+    const [liveTick, setLiveTick] = useState(Date.now());
+
+    useEffect(() => {
+        if (!isUnlocked) {
+            setLiveVisitors([]);
+            setLiveConnStatus('connecting');
+            return;
+        }
+        const adminKey = `admin_observer_${Date.now().toString(36)}`;
+        const channel = supabase.channel('aquamark-live-visitors', {
+            config: { presence: { key: adminKey } },
+        });
+
+        const syncVisitorsFromState = () => {
+            try {
+                const state = channel.presenceState() || {};
+                const list = [];
+                Object.entries(state).forEach(([key, metas]) => {
+                    if (String(key).startsWith('admin_observer_')) return;
+                    if (!Array.isArray(metas) || metas.length === 0) return;
+                    // Use latest presence entry for this session key
+                    const latest = metas[metas.length - 1];
+                    if (latest) {
+                        list.push({ ...latest, sessionKey: key });
+                    }
+                });
+                list.sort((a, b) => (Number(b.lastSeenAt || b.onlineSince || 0) - Number(a.lastSeenAt || a.onlineSince || 0)));
+                setLiveVisitors(list);
+            } catch { }
+        };
+
+        channel
+            .on('presence', { event: 'sync' }, syncVisitorsFromState)
+            .on('presence', { event: 'join' }, syncVisitorsFromState)
+            .on('presence', { event: 'leave' }, syncVisitorsFromState)
+            .subscribe((status) => {
+                if (status === 'SUBSCRIBED') {
+                    setLiveConnStatus('live');
+                    syncVisitorsFromState();
+                } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+                    setLiveConnStatus('error');
+                } else {
+                    setLiveConnStatus('connecting');
+                }
+            });
+
+        return () => {
+            try { supabase.removeChannel(channel); } catch { }
+        };
+    }, [isUnlocked]);
+
+    useEffect(() => {
+        if (!isUnlocked || activeTab !== 'live') return;
+        const t = setInterval(() => setLiveTick(Date.now()), 1000);
+        return () => clearInterval(t);
+    }, [isUnlocked, activeTab]);
+
+    const formatOnlineDuration = (sinceMs) => {
+        const sec = Math.max(0, Math.floor((liveTick - Number(sinceMs || liveTick)) / 1000));
+        if (sec < 60) return `${sec}s`;
+        const mins = Math.floor(sec / 60);
+        const remSec = sec % 60;
+        if (mins < 60) return `${mins}m ${remSec}s`;
+        const hrs = Math.floor(mins / 60);
+        return `${hrs}h ${mins % 60}m`;
+    };
 
     useEffect(() => {
         document.title = 'AquaMark | Super Admin';
@@ -1185,7 +1257,31 @@ export default function SuperAdmin() {
                 </div>
 
                 {/* CLICKABLE KPI SUMMARY CARDS (TAP TO DRILL DOWN) */}
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
+                    <button
+                        type="button"
+                        onClick={() => setActiveTab('live')}
+                        className={`text-left rounded-2xl p-3.5 sm:p-4 border transition shadow-xs cursor-pointer ${activeTab === 'live' ? 'border-emerald-500 ring-1 ring-emerald-500/40' : 'hover:border-emerald-500'
+                            } ${cardBg}`}
+                    >
+                        <div className="flex items-center justify-between">
+                            <span className="text-[11px] font-bold text-emerald-500 inline-flex items-center gap-1.5">
+                                <span className="relative flex h-2 w-2">
+                                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                                    <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                                </span>
+                                Live Now
+                            </span>
+                            <ChevronRight className="w-3.5 h-3.5 opacity-40" />
+                        </div>
+                        <div className="text-xl sm:text-2xl font-black text-emerald-500 mt-1">
+                            {liveVisitors.length}
+                        </div>
+                        <p className="text-[11px] opacity-65 mt-0.5 truncate">
+                            {liveVisitors.filter((v) => v.isLoggedIn).length} Users • {liveVisitors.filter((v) => !v.isLoggedIn).length} Guests
+                        </p>
+                    </button>
+
                     <button
                         type="button"
                         onClick={() => setActiveTab('analytics')}
@@ -1262,6 +1358,7 @@ export default function SuperAdmin() {
                 {/* NAVIGATION TABS — SCROLLABLE PILLS ON MOBILE, CLEAN BAR ON LAPTOP */}
                 <div className={`p-1.5 rounded-2xl border flex items-center gap-1.5 overflow-x-auto ${cardBg}`}>
                     {[
+                        { id: 'live', label: `Live Now (${liveVisitors.length})`, icon: Activity },
                         { id: 'bookings', label: `Bookings (${filteredBookings.length})`, icon: TrendingUp },
                         { id: 'dispatch', label: `Dispatch (${dispatchQueue.todayList.length + dispatchQueue.tmrList.length})`, icon: Calendar },
                         { id: 'hatcheries', label: `Hatcheries (${batchesList.length})`, icon: Building2 },
@@ -1290,6 +1387,187 @@ export default function SuperAdmin() {
                 {/* ================================================================
             TAB 1: BOOKINGS & PAYMENTS (CLICK ANY CARD FOR FULL DETAILS)
            ================================================================ */}
+                {/* ================================================================
+            TAB 0: REAL-TIME LIVE VISITORS, USERS & DEVICES
+           ================================================================ */}
+                {activeTab === 'live' && (() => {
+                    const loggedInCount = liveVisitors.filter((v) => v.isLoggedIn).length;
+                    const guestCount = liveVisitors.length - loggedInCount;
+                    const mobileCount = liveVisitors.filter((v) => v.deviceType === 'Mobile').length;
+                    const tabletCount = liveVisitors.filter((v) => v.deviceType === 'Tablet').length;
+                    const desktopCount = liveVisitors.filter((v) => v.deviceType === 'Desktop').length;
+                    const appCount = liveVisitors.filter((v) => v.isApp).length;
+
+                    const filteredLive = liveVisitors.filter((v) => {
+                        if (liveFilter === 'LOGGED_IN') return v.isLoggedIn;
+                        if (liveFilter === 'GUEST') return !v.isLoggedIn;
+                        if (liveFilter === 'MOBILE') return v.deviceType === 'Mobile';
+                        if (liveFilter === 'DESKTOP') return v.deviceType === 'Desktop';
+                        if (liveFilter === 'APP') return v.isApp;
+                        return true;
+                    });
+
+                    const renderDeviceIcon = (dtype) => {
+                        if (dtype === 'Mobile') return <Smartphone className="w-4 h-4 text-teal-500 shrink-0" />;
+                        if (dtype === 'Tablet') return <Tablet className="w-4 h-4 text-indigo-500 shrink-0" />;
+                        return <Monitor className="w-4 h-4 text-sky-500 shrink-0" />;
+                    };
+
+                    return (
+                        <div className="space-y-4">
+                            {/* Live Header */}
+                            <div className={`rounded-2xl p-4 sm:p-5 border flex flex-wrap items-center justify-between gap-3 ${cardBg}`}>
+                                <div className="space-y-1">
+                                    <div className="flex items-center gap-2 flex-wrap">
+                                        <Activity className="w-4 h-4 text-emerald-500" />
+                                        <h2 className="text-sm sm:text-base font-extrabold">Live Site Visitors (Real-Time)</h2>
+                                        <span
+                                            className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full inline-flex items-center gap-1 ${liveConnStatus === 'live'
+                                                ? 'bg-emerald-500/15 text-emerald-500'
+                                                : liveConnStatus === 'error'
+                                                    ? 'bg-rose-500/15 text-rose-500'
+                                                    : 'bg-amber-500/15 text-amber-500'
+                                                }`}
+                                        >
+                                            <span className={`w-1.5 h-1.5 rounded-full ${liveConnStatus === 'live' ? 'bg-emerald-500 animate-pulse' : liveConnStatus === 'error' ? 'bg-rose-500' : 'bg-amber-500'}`} />
+                                            {liveConnStatus === 'live' ? 'LIVE CONNECTED' : liveConnStatus === 'error' ? 'DISCONNECTED' : 'CONNECTING...'}
+                                        </span>
+                                    </div>
+                                    <p className="text-xs opacity-70">
+                                        Updates instantly when anyone opens, switches tabs, logs in, or leaves AquaMark. Powered by Supabase Realtime Presence (0 DB writes).
+                                    </p>
+                                </div>
+                                <div className="flex items-center gap-2 text-xs font-bold">
+                                    <span className={`px-3 py-1.5 rounded-xl border ${subBg}`}>
+                                        📱 Mobile: <strong>{mobileCount}</strong>
+                                    </span>
+                                    <span className={`px-3 py-1.5 rounded-xl border ${subBg}`}>
+                                        💻 Desktop: <strong>{desktopCount}</strong>
+                                    </span>
+                                    {tabletCount > 0 && (
+                                        <span className={`px-3 py-1.5 rounded-xl border ${subBg}`}>
+                                            Tablet: <strong>{tabletCount}</strong>
+                                        </span>
+                                    )}
+                                    <span className={`px-3 py-1.5 rounded-xl border ${subBg}`}>
+                                        📲 App (PWA): <strong>{appCount}</strong>
+                                    </span>
+                                </div>
+                            </div>
+
+                            {/* Filter Pills */}
+                            <div className="flex flex-wrap gap-2">
+                                {[
+                                    { id: 'ALL', label: `All Live (${liveVisitors.length})` },
+                                    { id: 'LOGGED_IN', label: `Logged In (${loggedInCount})` },
+                                    { id: 'GUEST', label: `Guests (${guestCount})` },
+                                    { id: 'MOBILE', label: `Mobile (${mobileCount})` },
+                                    { id: 'DESKTOP', label: `Desktop (${desktopCount})` },
+                                    { id: 'APP', label: `Installed App (${appCount})` },
+                                ].map((f) => (
+                                    <button
+                                        key={f.id}
+                                        type="button"
+                                        onClick={() => setLiveFilter(f.id)}
+                                        className={`px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer transition ${liveFilter === f.id ? 'bg-emerald-600 text-white border-emerald-600' : `${cardBg} opacity-80 hover:opacity-100`
+                                            }`}
+                                    >
+                                        {f.label}
+                                    </button>
+                                ))}
+                            </div>
+
+                            {/* Visitor Cards */}
+                            {filteredLive.length === 0 ? (
+                                <div className={`rounded-2xl p-10 border text-center space-y-2 ${cardBg}`}>
+                                    <Globe className="w-8 h-8 mx-auto opacity-35" />
+                                    <p className="text-sm font-bold opacity-80">No active visitors matching this filter right now</p>
+                                    <p className="text-xs opacity-60">As soon as someone opens https://aquamark.pages.dev, they will appear here live.</p>
+                                </div>
+                            ) : (
+                                <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                                    {filteredLive.map((v) => {
+                                        const roleBadgeCls =
+                                            v.role === 'buyer'
+                                                ? 'bg-teal-500/15 text-teal-500'
+                                                : v.role === 'seller'
+                                                    ? 'bg-indigo-500/15 text-indigo-500'
+                                                    : v.role === 'mediator'
+                                                        ? 'bg-amber-500/15 text-amber-500'
+                                                        : 'bg-slate-500/15 opacity-75';
+                                        const roleLabel =
+                                            v.role === 'buyer' ? 'BUYER' : v.role === 'seller' ? 'SELLER' : v.role === 'mediator' ? 'BROKER' : 'GUEST';
+                                        const cleanPh = String(v.phone || '').replace(/\D/g, '').slice(-10);
+
+                                        return (
+                                            <div key={v.sessionKey} className={`rounded-2xl p-4 border space-y-3 ${cardBg}`}>
+                                                <div className="flex items-start justify-between gap-2">
+                                                    <div className="min-w-0">
+                                                        <div className="flex items-center gap-2 flex-wrap">
+                                                            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+                                                            <span className="font-extrabold text-sm truncate">{v.name || 'Guest Visitor'}</span>
+                                                            <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${roleBadgeCls}`}>
+                                                                {roleLabel}
+                                                            </span>
+                                                        </div>
+                                                        <p className="text-[11px] opacity-70 mt-1 truncate">
+                                                            {v.isLoggedIn
+                                                                ? `+91 ${cleanPh}${v.email ? ` • ${v.email}` : ''}`
+                                                                : 'Not logged in (browsing public page)'}
+                                                        </p>
+                                                    </div>
+                                                    <span className="text-[11px] font-mono font-bold text-emerald-500 shrink-0 inline-flex items-center gap-1">
+                                                        <Clock className="w-3.5 h-3.5" /> {formatOnlineDuration(v.onlineSince)}
+                                                    </span>
+                                                </div>
+
+                                                <div className={`rounded-xl p-2.5 border grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] ${subBg}`}>
+                                                    <div className="flex items-center gap-2 min-w-0">
+                                                        {renderDeviceIcon(v.deviceType)}
+                                                        <div className="min-w-0">
+                                                            <div className="font-bold truncate">{v.deviceType || 'Unknown'} • {v.os || 'OS'}</div>
+                                                            <div className="opacity-70 truncate">
+                                                                {v.browser || 'Browser'}{v.screen ? ` • ${v.screen}` : ''}
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                    <div className="flex items-center justify-between sm:justify-end gap-1.5 flex-wrap">
+                                                        <span className={`px-2 py-0.5 rounded-lg font-bold text-[10px] ${v.isApp ? 'bg-emerald-500/15 text-emerald-500' : 'bg-sky-500/15 text-sky-500'}`}>
+                                                            {v.isApp ? 'Installed App (PWA)' : 'Web Browser'}
+                                                        </span>
+                                                        <span className="px-2 py-0.5 rounded-lg font-bold text-[10px] bg-slate-500/15 truncate max-w-[160px]" title={v.currentView || 'Site'}>
+                                                            {v.currentView || 'AquaMark'}
+                                                        </span>
+                                                    </div>
+                                                </div>
+
+                                                {v.isLoggedIn && cleanPh.length === 10 && (
+                                                    <div className="flex items-center gap-2 pt-1">
+                                                        <a
+                                                            href={`tel:+91${cleanPh}`}
+                                                            className={`px-3 py-1.5 rounded-xl border text-[11px] font-bold inline-flex items-center gap-1.5 ${subBg}`}
+                                                        >
+                                                            <PhoneCall className="w-3.5 h-3.5 text-emerald-500" /> Call
+                                                        </a>
+                                                        <a
+                                                            href={`https://wa.me/91${cleanPh}?text=${encodeURIComponent(`Hello ${v.name || ''}, this is AquaMark Support.`)}`}
+                                                            target="_blank"
+                                                            rel="noopener noreferrer"
+                                                            className="px-3 py-1.5 rounded-xl bg-green-600 hover:bg-green-700 text-white text-[11px] font-bold inline-flex items-center gap-1.5"
+                                                        >
+                                                            <Send className="w-3.5 h-3.5" /> WhatsApp
+                                                        </a>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            )}
+                        </div>
+                    );
+                })()}
+
                 {activeTab === 'bookings' && (
                     <div className={`rounded-2xl p-4 sm:p-6 border shadow-xs space-y-4 ${cardBg}`}>
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
@@ -1960,10 +2238,10 @@ export default function SuperAdmin() {
                                 {kvStore.admin_broadcast?.active ? (
                                     <div className="space-y-3">
                                         <div className={`rounded-xl p-3.5 border text-xs space-y-1 ${kvStore.admin_broadcast.priority === 'urgent'
-                                                ? 'bg-rose-500/10 border-rose-500/40'
-                                                : kvStore.admin_broadcast.priority === 'warning'
-                                                    ? 'bg-amber-500/10 border-amber-500/40'
-                                                    : 'bg-teal-500/10 border-teal-500/40'
+                                            ? 'bg-rose-500/10 border-rose-500/40'
+                                            : kvStore.admin_broadcast.priority === 'warning'
+                                                ? 'bg-amber-500/10 border-amber-500/40'
+                                                : 'bg-teal-500/10 border-teal-500/40'
                                             }`}>
                                             <div className="flex items-center justify-between gap-2">
                                                 <span className="font-extrabold">{kvStore.admin_broadcast.title}</span>
@@ -2118,8 +2396,8 @@ export default function SuperAdmin() {
                                     disabled={updatingSupport}
                                     onClick={handleTogglePublicPhoneKycMode}
                                     className={`px-3.5 py-2 rounded-xl text-xs font-bold border cursor-pointer inline-flex items-center gap-1.5 ${kycModeOn
-                                            ? 'bg-amber-500/15 border-amber-500/40 text-amber-600'
-                                            : 'bg-emerald-500/15 border-emerald-500/40 text-emerald-600'
+                                        ? 'bg-amber-500/15 border-amber-500/40 text-amber-600'
+                                        : 'bg-emerald-500/15 border-emerald-500/40 text-emerald-600'
                                         }`}
                                 >
                                     {kycModeOn ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
@@ -2165,10 +2443,10 @@ export default function SuperAdmin() {
                                                             <span className="text-xs font-bold">{tk.category}</span>
                                                             <span
                                                                 className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${isResolved
-                                                                        ? 'bg-emerald-500/15 text-emerald-500'
-                                                                        : isEscalated
-                                                                            ? 'bg-rose-500/15 text-rose-500'
-                                                                            : 'bg-amber-500/15 text-amber-500'
+                                                                    ? 'bg-emerald-500/15 text-emerald-500'
+                                                                    : isEscalated
+                                                                        ? 'bg-rose-500/15 text-rose-500'
+                                                                        : 'bg-amber-500/15 text-amber-500'
                                                                     }`}
                                                             >
                                                                 {isResolved ? 'RESOLVED' : isEscalated ? `ESCALATED (${Math.floor(ageHrs / 24)}d)` : `OPEN (${ageHrs}h ago)`}

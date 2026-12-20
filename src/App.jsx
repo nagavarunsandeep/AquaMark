@@ -1030,6 +1030,59 @@ function safeLoadStorage(key, fallback) {
   }
 }
 
+
+// ============================================================================
+// REAL-TIME PRESENCE DEVICE DETECTION (ZERO DB WRITES / ZERO SCHEMA CHANGES)
+// ============================================================================
+function getAquaMarkVisitorSessionId() {
+  try {
+    let sid = sessionStorage.getItem('aqm_live_sid');
+    if (!sid) {
+      sid = `v_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+      sessionStorage.setItem('aqm_live_sid', sid);
+    }
+    return sid;
+  } catch {
+    return `v_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+  }
+}
+
+function detectVisitorDeviceInfo() {
+  try {
+    const ua = navigator.userAgent || '';
+    const isIpad = /iPad/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const isTablet = isIpad || (/Android/i.test(ua) && !/Mobile/i.test(ua)) || /Tablet/i.test(ua);
+    const isMobile = !isTablet && /Android|webOS|iPhone|iPod|BlackBerry|IEMobile|Opera Mini|Mobile/i.test(ua);
+    const deviceType = isTablet ? 'Tablet' : isMobile ? 'Mobile' : 'Desktop';
+
+    let os = 'Other OS';
+    if (/Android/i.test(ua)) os = 'Android';
+    else if (/iPhone|iPad|iPod/i.test(ua) || isIpad) os = 'iOS';
+    else if (/Windows/i.test(ua)) os = 'Windows';
+    else if (/Mac OS X|Macintosh/i.test(ua)) os = 'macOS';
+    else if (/Linux/i.test(ua)) os = 'Linux';
+
+    let browser = 'Browser';
+    if (/Edg\//i.test(ua)) browser = 'Edge';
+    else if (/OPR\/|Opera/i.test(ua)) browser = 'Opera';
+    else if (/SamsungBrowser/i.test(ua)) browser = 'Samsung Browser';
+    else if (/FBAN|FBAV|Instagram|WhatsApp/i.test(ua)) browser = 'In-App Browser';
+    else if (/Chrome|CriOS/i.test(ua) && !/Edg\//i.test(ua)) browser = 'Chrome';
+    else if (/Firefox|FxiOS/i.test(ua)) browser = 'Firefox';
+    else if (/Safari/i.test(ua)) browser = 'Safari';
+
+    const isStandalone = Boolean(
+      (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+      window.navigator.standalone === true
+    );
+    const screenRes = window.screen ? `${window.screen.width}×${window.screen.height}` : '';
+
+    return { deviceType, os, browser, isApp: isStandalone, screen: screenRes };
+  } catch {
+    return { deviceType: 'Unknown', os: 'Unknown', browser: 'Browser', isApp: false, screen: '' };
+  }
+}
+
 function AquaMarkApp() {
   const [lang, setLang] = useState(() => safeLoadStorage('aqm_v11_lang', 'en'));
   const [darkMode, setDarkMode] = useState(() => safeLoadStorage('aqm_v11_dark', false));
@@ -1722,6 +1775,82 @@ function AquaMarkApp() {
   };
 
   const [buyerTab, setBuyerTab] = useState('marketplace');
+
+  // REAL-TIME LIVE VISITORS TRACKING (Supabase Realtime Presence — 0 DB writes)
+  const presenceChannelRef = useRef(null);
+  const presenceStartedAtRef = useRef(Date.now());
+  const presenceSidRef = useRef(getAquaMarkVisitorSessionId());
+
+  const buildLivePresencePayload = () => {
+    const dev = detectVisitorDeviceInfo();
+    let currentView = 'Login / Sign Up';
+    if (activePolicyPage) {
+      currentView = `Policy • ${activePolicyPage.charAt(0).toUpperCase() + activePolicyPage.slice(1)}`;
+    } else if (currentUser) {
+      if (currentUser.role === 'buyer') {
+        const prettyBuyerTab = String(buyerTab || 'marketplace').replace(/^\w/, (c) => c.toUpperCase());
+        currentView = `Buyer • ${prettyBuyerTab}`;
+      } else if (currentUser.role === 'seller') {
+        currentView = 'Seller Portal';
+      } else if (currentUser.role === 'mediator') {
+        currentView = 'Broker Portal';
+      } else {
+        currentView = 'Portal';
+      }
+    }
+    const userKey = currentUser ? `${currentUser.phone}_${currentUser.role}` : '';
+    return {
+      sessionId: presenceSidRef.current,
+      isLoggedIn: Boolean(currentUser),
+      name: currentUser?.name || 'Guest Visitor',
+      phone: currentUser?.phone || '',
+      role: currentUser?.role || 'guest',
+      email: currentUser ? (userEmails?.[userKey] || currentUser?.email || '') : '',
+      currentView,
+      deviceType: dev.deviceType,
+      os: dev.os,
+      browser: dev.browser,
+      isApp: dev.isApp,
+      screen: dev.screen,
+      onlineSince: presenceStartedAtRef.current,
+      lastSeenAt: Date.now()
+    };
+  };
+
+  useEffect(() => {
+    const ch = supabase.channel('aquamark-live-visitors', {
+      config: { presence: { key: presenceSidRef.current } }
+    });
+    presenceChannelRef.current = ch;
+
+    ch.subscribe(async (status) => {
+      if (status === 'SUBSCRIBED') {
+        try {
+          await ch.track(buildLivePresencePayload());
+        } catch { }
+      }
+    });
+
+    const handleBeforeUnload = () => {
+      try { ch.untrack(); } catch { }
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+
+    return () => {
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+      try { ch.untrack(); } catch { }
+      try { supabase.removeChannel(ch); } catch { }
+      presenceChannelRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    const ch = presenceChannelRef.current;
+    if (!ch) return;
+    try {
+      ch.track(buildLivePresencePayload());
+    } catch { }
+  }, [currentUser?.phone, currentUser?.role, currentUser?.name, buyerTab, activePolicyPage]);
   const [searchQuery, setSearchQuery] = useState('');
   const [zoneFilter, setZoneFilter] = useState('ALL');
   const [stageFilter, setStageFilter] = useState('ALL');
