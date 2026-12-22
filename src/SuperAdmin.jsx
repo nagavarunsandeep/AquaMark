@@ -552,7 +552,7 @@ export default function SuperAdmin() {
                 const cleanPhone = String(u.phone || '').replace(/^mediator_/, '');
                 const prof = brokerProfilesMap[cleanPhone] || {};
                 map[cleanPhone] = {
-                    name: u.name || prof.name || 'Broker',
+                    name: u.name || prof.name || 'Mediator',
                     phone: cleanPhone,
                     bank: prof.bankDetails || {},
                     orders: 0,
@@ -569,7 +569,7 @@ export default function SuperAdmin() {
             if (!bPhone) return;
             if (!map[bPhone]) {
                 map[bPhone] = {
-                    name: brokerProfilesMap[bPhone]?.name || `Broker (${bPhone})`,
+                    name: brokerProfilesMap[bPhone]?.name || `Mediator (${bPhone})`,
                     phone: bPhone,
                     bank: brokerProfilesMap[bPhone]?.bankDetails || {},
                     orders: 0,
@@ -1441,7 +1441,7 @@ export default function SuperAdmin() {
                         </div>
                         <div className="text-xl sm:text-2xl font-black mt-1">{usersList.length}</div>
                         <p className="text-[11px] opacity-65 mt-0.5 truncate">
-                            {stats.buyers} Buyers • {stats.sellers} Sellers • {stats.brokers} Brokers
+                            {stats.buyers} Buyers • {stats.sellers} Sellers • {stats.brokers} Mediators
                         </p>
                     </button>
 
@@ -1472,7 +1472,7 @@ export default function SuperAdmin() {
                         { id: 'bookings', label: `Bookings (${filteredBookings.length})`, icon: TrendingUp },
                         { id: 'dispatch', label: `Dispatch (${dispatchQueue.todayList.length + dispatchQueue.tmrList.length})`, icon: Calendar },
                         { id: 'hatcheries', label: `Hatcheries (${batchesList.length})`, icon: Building2 },
-                        { id: 'brokers', label: `Brokers (${brokerLedger.length})`, icon: Award },
+                        { id: 'brokers', label: `Mediators (${brokerLedger.length})`, icon: Award },
                         { id: 'users', label: `Users (${usersList.length})`, icon: Users },
                         { id: 'analytics', label: 'Analytics', icon: BarChart3 },
                         { id: 'security', label: `Security (${securityAlerts.length})`, icon: ShieldAlert },
@@ -1606,7 +1606,7 @@ export default function SuperAdmin() {
                                                         ? 'bg-amber-500/15 text-amber-500'
                                                         : 'bg-slate-500/15 opacity-75';
                                         const roleLabel =
-                                            v.role === 'buyer' ? 'BUYER' : v.role === 'seller' ? 'SELLER' : v.role === 'mediator' ? 'BROKER' : 'GUEST';
+                                            v.role === 'buyer' ? 'BUYER' : v.role === 'seller' ? 'SELLER' : v.role === 'mediator' ? 'MEDIATOR' : 'GUEST';
                                         const cleanPh = String(v.phone || '').replace(/\D/g, '').slice(-10);
 
                                         return (
@@ -1960,14 +1960,14 @@ export default function SuperAdmin() {
                     <div className={`rounded-2xl p-4 sm:p-6 border shadow-xs space-y-4 ${cardBg}`}>
                         <div className="flex flex-wrap items-center justify-between gap-2">
                             <h3 className="font-extrabold text-sm sm:text-base flex items-center gap-2">
-                                <Award className="w-5 h-5 text-indigo-500" /> Broker Commission & Payout Ledger
+                                <Award className="w-5 h-5 text-indigo-500" /> Mediator Commission & Payout Ledger
                             </h3>
                             <button
                                 type="button"
                                 onClick={() =>
                                     exportCsv(
-                                        `AquaMark_Broker_Payouts_${new Date().toISOString().slice(0, 10)}.csv`,
-                                        ['Broker Name', 'Phone', 'Orders', 'Held 2% INR', 'Cleared 2% INR', 'Extra Margin INR', 'UPI ID', 'Account No', 'IFSC'],
+                                        `AquaMark_Mediator_Payouts_${new Date().toISOString().slice(0, 10)}.csv`,
+                                        ['Mediator Name', 'Phone', 'Orders', 'Held 2% INR', 'Cleared 2% INR', 'Extra Margin INR', 'UPI ID', 'Account No', 'IFSC'],
                                         brokerLedger.map((b) => [b.name, b.phone, b.orders, b.heldComm, b.clearedComm, b.extraMargin, b.bank?.upiId || '', b.bank?.accountNo || '', b.bank?.ifsc || ''])
                                     )
                                 }
@@ -1978,7 +1978,7 @@ export default function SuperAdmin() {
                         </div>
 
                         {brokerLedger.length === 0 ? (
-                            <p className="text-xs opacity-60 text-center py-8">No brokers registered yet.</p>
+                            <p className="text-xs opacity-60 text-center py-8">No mediators registered yet.</p>
                         ) : (
                             <div className="space-y-3">
                                 {brokerLedger.map((br) => (
@@ -1992,11 +1992,11 @@ export default function SuperAdmin() {
                                             </div>
                                             <div className="flex items-center gap-1.5">
                                                 {br.bank?.upiId && (
-                                                    <button type="button" onClick={() => copyText(br.bank.upiId, 'Broker UPI')} className={`px-2.5 py-1.5 rounded-lg border font-bold inline-flex items-center gap-1 cursor-pointer ${cardBg}`}>
+                                                    <button type="button" onClick={() => copyText(br.bank.upiId, 'Mediator UPI')} className={`px-2.5 py-1.5 rounded-lg border font-bold inline-flex items-center gap-1 cursor-pointer ${cardBg}`}>
                                                         <Copy className="w-3 h-3" /> Copy UPI
                                                     </button>
                                                 )}
-                                                <button type="button" onClick={() => openWhatsApp(br.phone, `Hello ${br.name}, AquaMark Admin here regarding your broker payout.`)} className="bg-green-600 text-white px-2.5 py-1.5 rounded-lg font-bold inline-flex items-center gap-1 cursor-pointer">
+                                                <button type="button" onClick={() => openWhatsApp(br.phone, `Hello ${br.name}, AquaMark Admin here regarding your mediator payout.`)} className="bg-green-600 text-white px-2.5 py-1.5 rounded-lg font-bold inline-flex items-center gap-1 cursor-pointer">
                                                     <Send className="w-3 h-3" /> WhatsApp
                                                 </button>
                                             </div>
@@ -2050,7 +2050,7 @@ export default function SuperAdmin() {
                                 { id: 'ALL', label: `All (${usersList.length})` },
                                 { id: 'buyer', label: `Buyers (${stats.buyers})` },
                                 { id: 'seller', label: `Sellers (${stats.sellers})` },
-                                { id: 'mediator', label: `Brokers (${stats.brokers})` },
+                                { id: 'mediator', label: `Mediators (${stats.brokers})` },
                             ].map((r) => (
                                 <button
                                     key={r.id}
@@ -2214,7 +2214,7 @@ export default function SuperAdmin() {
                                     <Megaphone className="w-5 h-5 text-teal-500" /> Super Admin Notifications & Top Banner
                                 </h3>
                                 <p className="text-xs opacity-65 mt-0.5">
-                                    Send instant Notification Bell alerts to users AND pin a live announcement banner at the top of Buyer, Seller & Broker portals.
+                                    Send instant Notification Bell alerts to users AND pin a live announcement banner at the top of Buyer, Seller & Mediator portals.
                                 </p>
                             </div>
 
@@ -2247,7 +2247,7 @@ export default function SuperAdmin() {
                                                 { id: 'ALL', label: 'All Users' },
                                                 { id: 'buyer', label: 'All Buyers' },
                                                 { id: 'seller', label: 'All Sellers' },
-                                                { id: 'mediator', label: 'All Brokers' },
+                                                { id: 'mediator', label: 'All Mediators' },
                                             ].map((opt) => (
                                                 <button
                                                     key={opt.id}

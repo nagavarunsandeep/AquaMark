@@ -638,12 +638,12 @@ const DICT = {
     roles: {
       buyer: { title: 'Buyer (Farmer)', desc: 'Book CAA & PCR-verified seed' },
       seller: { title: 'Seller (Hatchery)', desc: 'Manage Hatchery & Batches' },
-      mediator: { title: 'Mediator (Broker)', desc: 'Browse Hatcheries & Book' }
+      mediator: { title: 'Mediator', desc: 'Browse Hatcheries & Book' }
     },
     signUpTab: 'Sign Up',
     loginTab: 'Login',
-    nameLabels: { buyer: 'Farmer Full Name', seller: 'Owner Full Name', mediator: 'Broker Full Name' },
-    namePlaceholders: { buyer: 'Buyer Name', seller: 'Seller Name', mediator: 'Mediator Name' },
+    nameLabels: { buyer: 'Farmer Full Name', seller: 'Owner Full Name', mediator: 'Mediator Full Name' },
+    namePlaceholders: { buyer: 'e.g., Ramu Naidu', seller: 'e.g., Venkata Subba Rao', mediator: 'e.g., Srinivas Rao' },
     mobileLabel: 'Mobile Number (10 Digits)',
     verifyWaBtn: 'Verify via Email OTP',
     verifyingWaAnim: 'Sending Email OTP & Verifying...',
@@ -654,7 +654,7 @@ const DICT = {
     completeSignUpBtn: 'Set Password & Enter Portal',
     loginBtn: 'Login to Portal',
     logout: 'Sign Out',
-    portalBadges: { buyer: 'Farmer Portal', seller: 'Hatchery Portal', mediator: 'Broker Portal' },
+    portalBadges: { buyer: 'Farmer Portal', seller: 'Hatchery Portal', mediator: 'Mediator Portal' },
     tickerTitle: 'AP Farmgate Count Rates:',
     tabMarketplace: 'Hatchery Marketplace',
     tabBookings: 'My Bookings',
@@ -752,14 +752,14 @@ const DICT = {
     paymentReceivedBtn: 'Payment Received',
     sellerFeedbackTitle: 'Farmer Ratings & Feedbacks',
     noFeedbackYet: 'No farmer feedback submitted yet.',
-    brokerRegTitle: 'Mandatory Broker Bank & UPI Registration',
-    brokerRegSub: 'Enter your settlement bank account & UPI ID to activate your Broker account.',
-    brokerActivateBtn: 'Save Bank Details & Activate Broker Account',
+    brokerRegTitle: 'Mandatory Mediator Bank & UPI Registration',
+    brokerRegSub: 'Enter your settlement bank account & UPI ID to activate your Mediator account.',
+    brokerActivateBtn: 'Save Bank Details & Activate Mediator Account',
     brokerHoldCard: '2% Commission on Hold (Upcoming)',
     brokerHoldSub: 'Click to view all upcoming commission deals',
     brokerReleasedCard: 'Credited 2% Commission (Received)',
-    brokerBookingsTitle: 'My Broker Bookings & Margin Breakdown',
-    noBrokerBookings: 'No bookings placed under your Broker account yet.',
+    brokerBookingsTitle: 'My Mediator Bookings & Margin Breakdown',
+    noBrokerBookings: 'No bookings placed under your Mediator account yet.',
     brokerMarketplaceTitle: 'All Registered Hatcheries (Select Hatchery First to Book)',
     selectAndBookBtn: 'Select Hatchery & Book →',
     lockFarmerTitle: 'Register & Lock Farmer (365 Days)',
@@ -806,7 +806,7 @@ const DICT = {
       depositComplete: '₹10,000 Security Deposit Verified! Complete your Hatchery setup.',
       accountDeleted: 'Your account and all associated database records have been permanently deleted.',
       regComplete: 'Hatchery & Bank details saved successfully!',
-      brokerRegComplete: 'Broker Bank & UPI details saved! Broker Portal activated.',
+      brokerRegComplete: 'Mediator Bank & UPI details saved! Mediator Portal activated.',
       profileUpdated: 'Profile updated successfully!',
       gpsLocked: 'Tank GPS coordinates locked.',
       uploadPcrFirst: 'Please upload at least 1 image.',
@@ -817,7 +817,7 @@ const DICT = {
       packingMarked: 'Packing marked complete! Buyer notified.',
       paymentReceivedDone: 'Payment Received confirmed! Final Cleared Receipt generated.',
       bookingCancelled: 'Booking cancelled! Advance is non-refundable & stock restored.',
-      farmerLocked: 'Farmer locked to your Broker ID for 365 days!',
+      farmerLocked: 'Farmer locked to your Mediator ID for 365 days!',
       paymentSuccess: '5% Advance paid (+2% App Bonus PL locked)! Gate-Pass & Receipt ready.',
       enterUtr: 'Please enter the 12-digit UPI / Bank UTR Transaction Reference.',
       calcUpdated: 'Harvest, Feed & Net Profit estimates recalculated!',
@@ -831,12 +831,12 @@ const DICT = {
     roles: {
       buyer: { title: 'రైతు (Buyer)', desc: 'సీడ్ స్లాట్ బుకింగ్' },
       seller: { title: 'హేచరీ (Seller)', desc: 'హేచరీ & బ్యాచ్‌ల నిర్వహణ' },
-      mediator: { title: 'బ్రోకర్ (Mediator)', desc: 'హేచరీల ఎంపిక & బుకింగ్' }
+      mediator: { title: 'మీడియేటర్ (Mediator)', desc: 'హేచరీల ఎంపిక & బుకింగ్' }
     },
     signUpTab: 'Sign Up (కొత్త ఖాతా)',
     loginTab: 'Login (లాగిన్)',
-    nameLabels: { buyer: 'రైతు పూర్తి పేరు', seller: 'యజమాని పూర్తి పేరు', mediator: 'బ్రోకర్ పూర్తి పేరు' },
-    namePlaceholders: { buyer: 'ఉదా: Naga Varun', seller: 'ఉదా: Baburao', mediator: 'ఉదా: Sandeep' },
+    nameLabels: { buyer: 'రైతు పూర్తి పేరు', seller: 'యజమాని పూర్తి పేరు', mediator: 'మీడియేటర్ పూర్తి పేరు' },
+    namePlaceholders: { buyer: 'ఉదా: రాము నాయుడు', seller: 'ఉదా: వెంకట సుబ్బారావు', mediator: 'ఉదా: శ్రీనివాస రావు' },
     mobileLabel: 'మొబైల్ నంబర్ (10 అంకెలు)',
     verifyWaBtn: 'Verify via Email OTP',
     verifyingWaAnim: 'Email OTP వెరిఫై అవుతోంది...',
@@ -847,7 +847,7 @@ const DICT = {
     completeSignUpBtn: 'పాస్‌వర్డ్ సేవ్ చేసి ప్రవేశించండి',
     loginBtn: 'పాస్‌వర్డ్‌తో లాగిన్ అవ్వండి',
     logout: 'లాగౌట్',
-    portalBadges: { buyer: 'రైతు పోర్టల్ (Buyer)', seller: 'హేచరీ పోర్టల్ (Seller)', mediator: 'బ్రోకర్ పోర్టల్ (Mediator)' },
+    portalBadges: { buyer: 'రైతు పోర్టల్ (Buyer)', seller: 'హేచరీ పోర్టల్ (Seller)', mediator: 'మీడియేటర్ పోర్టల్ (Mediator)' },
     tickerTitle: 'నేటి ఆంధ్రప్రదేశ్ రొయ్యల కౌంట్ ధరలు:',
     tabMarketplace: 'హేచరీల మార్కెట్',
     tabBookings: 'నా బుకింగ్స్ & Gate-Pass',
@@ -945,14 +945,14 @@ const DICT = {
     paymentReceivedBtn: 'పేమెంట్ అందింది (బ్యాలెన్స్ పూర్తి)',
     sellerFeedbackTitle: 'రైతుల రేటింగ్స్ & అభిప్రాయాలు',
     noFeedbackYet: 'ఇంకా ఎటువంటి రైతు అభిప్రాయాలు రాలేదు.',
-    brokerRegTitle: 'బ్రోకర్ బ్యాంక్ & UPI రిజిస్ట్రేషన్ (తప్పనిసరి)',
-    brokerRegSub: 'మీ బ్రోకర్ అకౌంట్ యాక్టివేట్ అవ్వడానికి మీ బ్యాంక్ & UPI వివరాలు నమోదు చేయండి.',
-    brokerActivateBtn: 'బ్యాంక్ వివరాలు సేవ్ చేసి బ్రోకర్ అకౌంట్ ప్రారంభించండి',
+    brokerRegTitle: 'మీడియేటర్ బ్యాంక్ & UPI రిజిస్ట్రేషన్ (తప్పనిసరి)',
+    brokerRegSub: 'మీ మీడియేటర్ అకౌంట్ యాక్టివేట్ అవ్వడానికి మీ బ్యాంక్ & UPI వివరాలు నమోదు చేయండి.',
+    brokerActivateBtn: 'బ్యాంక్ వివరాలు సేవ్ చేసి మీడియేటర్ అకౌంట్ ప్రారంభించండి',
     brokerHoldCard: 'హోల్డ్‌లో ఉన్న 2% కమిషన్ (Upcoming)',
     brokerHoldSub: 'వివరాల కోసం క్లిక్ చేయండి',
     brokerReleasedCard: 'జమ అయిన 2% కమిషన్ (Received)',
-    brokerBookingsTitle: 'నా బ్రోకర్ బుకింగ్స్ & మార్జిన్ ట్రాకర్',
-    noBrokerBookings: 'మీ బ్రోకర్ అకౌంట్ ద్వారా ఇంకా ఎటువంటి బుకింగ్స్ జరగలేదు.',
+    brokerBookingsTitle: 'నా మీడియేటర్ బుకింగ్స్ & మార్జిన్ ట్రాకర్',
+    noBrokerBookings: 'మీ మీడియేటర్ అకౌంట్ ద్వారా ఇంకా ఎటువంటి బుకింగ్స్ జరగలేదు.',
     brokerMarketplaceTitle: 'రిజిస్టర్ అయిన హేచరీల లిస్ట్',
     selectAndBookBtn: 'ఈ హేచరీని ఎంచుకుని బుక్ చేయండి →',
     lockFarmerTitle: 'కొత్త రైతును లాక్ చేయండి (365 రోజులు)',
@@ -999,7 +999,7 @@ const DICT = {
       depositComplete: '₹10,000 సెక్యూరిటీ డిపాజిట్ పూర్తయింది! ఇప్పుడు హేచరీ వివరాలు నమోదు చేయండి.',
       accountDeleted: 'మీ అకౌంట్ మరియు డేటాబేస్ వివరాలు శాశ్వతంగా తొలగించబడ్డాయి.',
       regComplete: 'హేచరీ & బ్యాంక్ వివరాలు సేవ్ అయ్యాయి!',
-      brokerRegComplete: 'బ్రోకర్ బ్యాంక్ & UPI వివరాలు సేవ్ అయ్యాయి!',
+      brokerRegComplete: 'మీడియేటర్ బ్యాంక్ & UPI వివరాలు సేవ్ అయ్యాయి!',
       profileUpdated: 'ప్రొఫైల్ వివరాలు అప్‌డేట్ అయ్యాయి!',
       gpsLocked: 'హేచరీ GPS లొకేషన్ లాక్ అయింది.',
       uploadPcrFirst: 'దయచేసి కనీసం 1 PCR ల్యాబ్ ఫోటో అప్‌లోడ్ చేయండి.',
@@ -1842,7 +1842,7 @@ function AquaMarkApp() {
       } else if (currentUser.role === 'seller') {
         currentView = 'Seller Portal';
       } else if (currentUser.role === 'mediator') {
-        currentView = 'Broker Portal';
+        currentView = 'Mediator Portal';
       } else {
         currentView = 'Portal';
       }
@@ -2222,7 +2222,7 @@ function AquaMarkApp() {
     const existing = resolvedExisting || registeredUsers[roleKey];
     const finalName = authMode === 'forgot'
       ? (existing?.name || loginName.trim() || 'Verified User')
-      : (loginName.trim() || (loginRole === 'buyer' ? 'Farmer' : loginRole === 'seller' ? 'Hatchery Owner' : 'Broker Partner'));
+      : (loginName.trim() || (loginRole === 'buyer' ? 'Farmer' : loginRole === 'seller' ? 'Hatchery Owner' : 'Mediator Partner'));
     const verifiedEmail = (otpSentToEmail || loginEmail || '').trim().toLowerCase();
 
     const hashedPassword = await hashPasswordPbkdf2(loginPassword.trim());
@@ -3553,7 +3553,7 @@ function AquaMarkApp() {
       await pushAppNotification(
         newBooking.brokerPhone,
         'mediator',
-        `Broker Booking Confirmed (${newBooking.bookingId})`,
+        `Mediator Booking Confirmed (${newBooking.bookingId})`,
         `Farmer ${bookingForm.farmerName} booked ${qty.toLocaleString('en-IN')} PL at ${selectedBatch.realName}. 2% Commission: ₹${hold2Pct.toLocaleString('en-IN')}${brokerExtraMarginTotal > 0 ? ` + Extra Margin: ₹${brokerExtraMarginTotal.toLocaleString('en-IN')}` : ''}.`,
         { bookingId: newBooking.bookingId, batchId: selectedBatch.id, farmerName: bookingForm.farmerName, hatcheryName: selectedBatch.realName, commission2Pct: hold2Pct, extraMargin: brokerExtraMarginTotal, packingDate: bookingForm.packingDate }
       );
@@ -3687,7 +3687,7 @@ function AquaMarkApp() {
       await pushAppNotification(
         cancelBrokerPhone,
         'mediator',
-        `Broker Deal Cancelled (${bk.bookingId})`,
+        `Mediator Deal Cancelled (${bk.bookingId})`,
         `Booking for ${bk.farmerName} (${(bk.quantity || 0).toLocaleString('en-IN')} PL at ${bk.batch?.realName || bk.batch?.hatcheryCode}) was cancelled.`,
         { bookingId: bk.bookingId, batchId: bk.batch?.id, farmerName: bk.farmerName }
       );
@@ -4355,7 +4355,7 @@ function AquaMarkApp() {
       currentUser?.phone,
       'mediator',
       `Farmer Locked for 365 Days (${entry.name})`,
-      `${entry.name} (${entry.village}, ${entry.acres} Acres) is protected under your Broker ID till ${entry.lockedUntil}.`,
+      `${entry.name} (${entry.village}, ${entry.acres} Acres) is protected under your Mediator ID till ${entry.lockedUntil}.`,
       { farmerName: entry.name, phone: entry.phone, village: entry.village, lockedUntil: entry.lockedUntil }
     );
     setNewFarmer({ name: '', phone: '', village: '', acres: '' });
@@ -4763,7 +4763,7 @@ function AquaMarkApp() {
     ).join('\n');
     const footer = lang === 'te'
       ? `\n\n📞 బుకింగ్ కోసం సంప్రదించండి: ${currentUser?.name} (+91 ${currentUser?.phone})`
-      : `\n\n📞 Book via Broker: ${currentUser?.name} (+91 ${currentUser?.phone})`;
+      : `\n\n📞 Book via Mediator: ${currentUser?.name} (+91 ${currentUser?.phone})`;
     const msg = `${header}${lines}${footer}`;
     if (navigator.clipboard) navigator.clipboard.writeText(msg).catch(() => { });
     window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
@@ -5084,7 +5084,7 @@ function AquaMarkApp() {
         ))}
       </div>
       <p className="text-[11px] opacity-65 leading-relaxed max-w-2xl mx-auto">
-        AquaMark is an independent digital booking mediator connecting Shrimp Farmers (Buyers), Hatcheries (Sellers), and Brokers. AquaMark does not breed, inspect, or guarantee biological seed quality — seed quality &amp; delivery are solely the responsibility of the respective Hatchery.
+        AquaMark is an independent digital booking mediator connecting Shrimp Farmers (Buyers), Hatcheries (Sellers), and Mediators. AquaMark does not breed, inspect, or guarantee biological seed quality — seed quality &amp; delivery are solely the responsibility of the respective Hatchery.
       </p>
       <p className="text-[10px] sm:text-[11px] opacity-55">
         AquaMark © 2026 • Online Digital Service Platform • Andhra Pradesh, India
@@ -5126,7 +5126,7 @@ function AquaMarkApp() {
               <>
                 <h4 className="font-extrabold text-sm sm:text-base text-teal-600">About AquaMark</h4>
                 <p>
-                  <strong>AquaMark</strong> (<code>https://aquamark.pages.dev</code>) is an independent online B2B digital mediation and slot-booking platform built for the Indian aquaculture industry. We provide software tools that connect verified Shrimp Farmers (Buyers), CAA-registered Hatcheries (Sellers), and Aquaculture Brokers across Coastal Andhra Pradesh.
+                  <strong>AquaMark</strong> (<code>https://aquamark.pages.dev</code>) is an independent online B2B digital mediation and slot-booking platform built for the Indian aquaculture industry. We provide software tools that connect verified Shrimp Farmers (Buyers), CAA-registered Hatcheries (Sellers), and Aquaculture Mediators across Coastal Andhra Pradesh.
                 </p>
                 <p>
                   <strong>Our Role as a Technology Mediator:</strong> AquaMark operates strictly as a digital service intermediary facilitating transparent batch discovery, packing slot reservations, digital invoices, and settlement tracking. AquaMark does <strong>not</strong> own hatcheries, produce or stock shrimp seed (PL), conduct physical biological lab testing, or transport live seed.
@@ -5145,7 +5145,7 @@ function AquaMarkApp() {
                   <li><strong>5% Booking Advance:</strong> To reserve a confirmed packing slot and prevent no-shows, Buyers pay a 5% booking advance on the total estimated seed value. The remaining 95% balance is payable before or at the time of hatchery packing/dispatch.</li>
                   <li><strong>Platform Facilitation Fee:</strong> AquaMark charges a transparent digital mediation/platform facilitation fee (2% of order value, adjusted within the 5% advance structure) while holding the Hatchery&apos;s advance share until packing completion.</li>
                   <li><strong>Secure Online Payments (Razorpay):</strong> All booking advances and balance payments are processed securely via Razorpay supporting UPI (GPay / PhonePe / Paytm), Debit/Credit Cards, Netbanking, and Bank Transfer with instant automated verification.</li>
-                  <li><strong>No Hidden Subscriptions:</strong> Creating a Farmer, Hatchery, or Broker account on AquaMark is completely free with zero recurring subscription fees.</li>
+                  <li><strong>No Hidden Subscriptions:</strong> Creating a Farmer, Hatchery, or Mediator account on AquaMark is completely free with zero recurring subscription fees.</li>
                 </ul>
               </>
             )}
@@ -5155,7 +5155,7 @@ function AquaMarkApp() {
                 <h4 className="font-extrabold text-sm sm:text-base text-teal-600">Terms &amp; Conditions (Mediator Safe-Harbor)</h4>
                 <p className="text-[11px] opacity-65">Last Updated: November 2026 • Effective for all AquaMark Users</p>
                 <ul className="list-disc pl-5 space-y-2">
-                  <li><strong>Strictly an Intermediary / Mediator:</strong> AquaMark acts solely as a neutral online technology mediator between independent Buyers (Farmers), Sellers (Hatcheries), and Brokers. Every seed sale contract is strictly between the Buyer and the Hatchery.</li>
+                  <li><strong>Strictly an Intermediary / Mediator:</strong> AquaMark acts solely as a neutral online technology mediator between independent Buyers (Farmers), Sellers (Hatcheries), and Mediators. Every seed sale contract is strictly between the Buyer and the Hatchery.</li>
                   <li><strong>Zero Liability for Seed Quality or Biological Outcomes:</strong> AquaMark does <strong>not</strong> breed, inspect, certify, pack, or transport live shrimp seed. Seed quality, PL stage accuracy, vigor, salinity levels, PCR lab test authenticity, count accuracy, transport survival, and post-stocking pond survival are the <strong>sole legal and commercial responsibility of the Hatchery (Seller)</strong>. AquaMark shall not be held liable for any quality defects, disease outbreaks, crop loss, or disputes between Buyer and Seller.</li>
                   <li><strong>Verification Disclaimer:</strong> CAA license numbers, PCR reports, and batch photos/videos are uploaded directly by Hatcheries. Automated OCR/checks are convenience aids only; Buyers are advised to inspect seed physically at the hatchery packing gate before final acceptance.</li>
                   <li><strong>Booking &amp; Packing Slots:</strong> Confirmed slots require a 5% advance. Buyers must arrive on time for scheduled packing; Hatcheries must honor locked rates and confirmed stock quantities.</li>
@@ -5173,7 +5173,7 @@ function AquaMarkApp() {
                   AquaMark respects your privacy and processes personal information in accordance with Indian data protection laws (including the Digital Personal Data Protection Act, 2023).
                 </p>
                 <ul className="list-disc pl-5 space-y-2">
-                  <li><strong>Information We Collect:</strong> Full name, email address (for OTP verification), 10-digit mobile number, portal role (Buyer/Seller/Broker), booking details, and (for Sellers/Brokers) bank account / UPI ID strictly for settlement payouts.</li>
+                  <li><strong>Information We Collect:</strong> Full name, email address (for OTP verification), 10-digit mobile number, portal role (Buyer/Seller/Mediator), booking details, and (for Sellers/Mediators) bank account / UPI ID strictly for settlement payouts.</li>
                   <li><strong>How We Use Data:</strong> Solely to authenticate accounts, connect Buyers with Hatcheries for confirmed bookings, generate digital receipts/QR passes, send booking/dispatch notifications, and prevent payment fraud. We never sell user data to third-party advertisers.</li>
                   <li><strong>Payment Security:</strong> Online payments processed via Razorpay are handled directly on Razorpay&apos;s PCI-DSS compliant servers. AquaMark never stores debit/credit card numbers, CVV, or UPI PINs.</li>
                   <li><strong>Your Rights:</strong> You can edit your profile, change your password, or permanently delete your account and personal records anytime from the <strong>Edit Profile</strong> menu inside AquaMark, or by emailing <code>aquamark.support@gmail.com</code>.</li>
@@ -5401,7 +5401,7 @@ function AquaMarkApp() {
                   ) : (
                     <div className={`rounded-xl border p-3.5 text-xs ${subCardBg}`}>
                       <strong>Need to raise a tracked ticket?</strong> Email{' '}
-                      <strong className="font-mono text-teal-600">{SUPPORT_EMAIL}</strong> anytime, or log in to your Buyer / Seller / Broker account and open <strong>Contact Us</strong> to submit a tracked ticket (automatic phone escalation unlocks after 3 days if unresolved).
+                      <strong className="font-mono text-teal-600">{SUPPORT_EMAIL}</strong> anytime, or log in to your Buyer / Seller / Mediator account and open <strong>Contact Us</strong> to submit a tracked ticket (automatic phone escalation unlocks after 3 days if unresolved).
                     </div>
                   )}
                 </>
@@ -8020,8 +8020,8 @@ Please advise immediate treatment protocol.`;
                   <div className="flex items-center gap-2">
                     <Users className="w-4 h-4 text-teal-500 shrink-0" />
                     <div>
-                      <span className="font-extrabold block leading-tight">{L('Direct Farmer + Broker Reach', 'రైతు + బ్రోకర్ నెట్‌వర్క్')}</span>
-                      <span className="text-[10px] opacity-65">{L('Instant batch alerts to brokers', 'బ్రోకర్లకు తక్షణ అలర్ట్')}</span>
+                      <span className="font-extrabold block leading-tight">{L('Direct Farmer + Mediator Reach', 'రైతు + మీడియేటర్ నెట్‌వర్క్')}</span>
+                      <span className="text-[10px] opacity-65">{L('Instant batch alerts to mediators', 'మీడియేటర్లకు తక్షణ అలర్ట్')}</span>
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
@@ -8878,7 +8878,7 @@ Please advise immediate treatment protocol.`;
               <div className={`max-w-2xl mx-auto rounded-2xl p-6 sm:p-8 border shadow-xs space-y-5 ${cardBg}`}>
                 <div>
                   <span className="bg-teal-500/15 text-teal-600 border border-teal-500/30 text-[11px] font-bold px-2.5 py-0.5 rounded-full">
-                    Mandatory Broker KYC & Settlement Setup
+                    Mandatory Mediator KYC & Settlement Setup
                   </span>
                   <h2 className="text-xl font-extrabold mt-2">{t.brokerRegTitle}</h2>
                   <p className="text-xs opacity-60 mt-1">{t.brokerRegSub}</p>
@@ -8900,7 +8900,7 @@ Please advise immediate treatment protocol.`;
                     </div>
                     <div>
                       <label className="text-xs font-bold block mb-1">{t.upiLabel}</label>
-                      <input required type="text" placeholder="broker@okaxis" value={brokerBankForm.upiId} onChange={(e) => setBrokerBankForm({ ...brokerBankForm, upiId: e.target.value })} className={`w-full border rounded-xl px-3.5 py-2.5 text-sm font-mono select-text ${inputCls}`} />
+                      <input required type="text" placeholder="mediator@okaxis" value={brokerBankForm.upiId} onChange={(e) => setBrokerBankForm({ ...brokerBankForm, upiId: e.target.value })} className={`w-full border rounded-xl px-3.5 py-2.5 text-sm font-mono select-text ${inputCls}`} />
                     </div>
                   </div>
                   <button type="submit" className="w-full bg-teal-600 hover:bg-teal-700 text-white font-bold py-3.5 rounded-xl text-sm shadow-xs cursor-pointer">
@@ -9166,7 +9166,7 @@ Please advise immediate treatment protocol.`;
                           {/* FEATURE 18: 1-CLICK CSV LEDGER EXPORT (BROKER) */}
                           <button
                             type="button"
-                            onClick={() => handleExportCsvLedger(myBrokerBookings, 'Broker')}
+                            onClick={() => handleExportCsvLedger(myBrokerBookings, 'Mediator')}
                             className={`px-3 py-1.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer ${subCardBg}`}
                           >
                             <Download className="w-3.5 h-3.5 text-teal-600" /> {L('Export CSV', 'CSV డౌన్‌లోడ్')}
@@ -9260,7 +9260,7 @@ Please advise immediate treatment protocol.`;
                   >
                     <span className="inline-flex items-center gap-2 text-teal-600">
                       <Calculator className="w-4 h-4 shrink-0" />
-                      {L('Quick Broker Commission & Margin Calculator', 'బ్రోకర్ 2% కమిషన్ & అదనపు మార్జిన్ కాలిక్యులేటర్')}
+                      {L('Quick Mediator Commission & Margin Calculator', 'మీడియేటర్ 2% కమిషన్ & అదనపు మార్జిన్ కాలిక్యులేటర్')}
                     </span>
                     <ChevronRight className={`w-4 h-4 transition-transform ${showBrokerMarginCalc ? 'rotate-90' : ''}`} />
                   </button>
@@ -10424,7 +10424,7 @@ Please advise immediate treatment protocol.`;
             <div className="flex items-center justify-between border-b border-slate-300/30 pb-3">
               <div>
                 <span className="text-[11px] font-mono font-bold text-teal-500">{selectedBrokerTx.bookingId} • UTR: {selectedBrokerTx.paymentId}</span>
-                <h3 className="font-extrabold text-base">Broker Deal, UTR & Commission Breakdown</h3>
+                <h3 className="font-extrabold text-base">Mediator Deal, UTR & Commission Breakdown</h3>
               </div>
               <button type="button" onClick={() => setSelectedBrokerTx(null)} className="opacity-60 hover:opacity-100 font-bold cursor-pointer">✕</button>
             </div>
@@ -10458,7 +10458,7 @@ Please advise immediate treatment protocol.`;
                 <b>₹{(selectedBrokerTx.brokerExtraMarginTotal || 0).toLocaleString('en-IN')}</b>
               </div>
               <div className="flex justify-between border-t border-slate-300/30 pt-2 text-sm font-extrabold text-emerald-500">
-                <span>Total Broker Combined Earnings:</span>
+                <span>Total Mediator Combined Earnings:</span>
                 <span>₹{((selectedBrokerTx.settlement?.brokerBase2Pct || 0) + (selectedBrokerTx.brokerExtraMarginTotal || 0)).toLocaleString('en-IN')}</span>
               </div>
             </div>
