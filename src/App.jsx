@@ -1,20 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
-  ShieldCheck, Lock, Unlock, Calculator, CheckCircle2, MapPin,
-  FileText, Wallet, Users, Send, Printer, Camera,
-  Globe, LogOut, Smartphone, UserCheck, Landmark, Clock,
-  CheckSquare, ShoppingBag, Building2, Star, Search, AlertTriangle,
-  Package, Edit3, Check, ChevronRight, Layers, Trash2,
-  ArrowUpDown, Scale, FileCheck2, Upload, PlusCircle, Heart,
-  Truck, TrendingUp, Eye, EyeOff, CreditCard, QrCode,
-  MessageSquare, BarChart3, Calendar, Droplets, Receipt, Moon,
-  Sun, XCircle, ClipboardList, Gauge, Video, ExternalLink,
-  FolderOpen, Maximize2, RefreshCw, Share2, PauseCircle, PlayCircle,
-  Sparkles, ShieldAlert, KeyRound, Activity, Navigation, Thermometer,
-  Award, Bell, Phone, ScanLine, ShoppingCart,
-  Download, Volume2, VolumeX, Zap, RotateCcw, Target,
-  Timer, PhoneCall, Megaphone, CloudSun, Sliders, ArrowUp,
-  WifiOff, StickyNote, Plus, Minus, Copy, Mail
+  ShieldCheck, Lock, Unlock, Calculator, CheckCircle2, MapPin, FileText, Wallet, Users, Send, Printer, Camera, Globe, LogOut, Smartphone, UserCheck, Landmark, Clock, CheckSquare, ShoppingBag, Building2, Star, Search, AlertTriangle, Package, Edit3, Check, ChevronRight, Layers, Trash2, ArrowUpDown, Scale, FileCheck2, Upload, PlusCircle, Heart, Truck, TrendingUp, Eye, EyeOff, CreditCard, QrCode, MessageSquare, BarChart3, Calendar, Droplets, Receipt, Moon, Sun, XCircle, ClipboardList, Gauge, Video, ExternalLink, FolderOpen, Maximize2, RefreshCw, Share2, PauseCircle, PlayCircle, Sparkles, ShieldAlert, KeyRound, Activity, Navigation, Thermometer, Bell, Phone, ScanLine, ShoppingCart, Download, Volume2, VolumeX, Zap, RotateCcw, Target, Timer, PhoneCall, Megaphone, CloudSun, Sliders, ArrowUp, WifiOff, StickyNote, Plus, Minus, Copy, Mail
 } from 'lucide-react';
 import { supabase } from './supabaseClient';
 
@@ -1798,6 +1784,7 @@ function AquaMarkApp() {
     try { return localStorage.getItem('aqm_market_zone') || 'ap_bhimavaram'; } catch { return 'ap_bhimavaram'; }
   });
   const [showMarketRatesModal, setShowMarketRatesModal] = useState(false);
+  const [rateModalCalc, setRateModalCalc] = useState({ mode: 'seed', count: '30', seedLakhs: '1', survivalPct: '80', weightKg: '1000' });
   const [isRefreshingRates, setIsRefreshingRates] = useState(false);
   const [adminMarketRatesOverride, setAdminMarketRatesOverride] = useState(null);
 
@@ -6376,25 +6363,6 @@ function AquaMarkApp() {
 
             {buyerTab === 'marketplace' && (
               <>
-                {/* B2B BUYER ADVANTAGE & PROTECTION STRIP */}
-                <div className={`rounded-2xl p-3 sm:p-3.5 border border-teal-500/30 bg-teal-500/5 grid grid-cols-2 lg:grid-cols-4 gap-2 text-[11px] ${cardBg}`}>
-                  <div className="flex items-center gap-2 font-bold">
-                    <ShieldCheck className="w-4 h-4 text-teal-500 shrink-0" />
-                    <span>{L('CAA + AI PCR Verified Seed', 'CAA + AI PCR ధృవీకరించబడిన సీడ్')}</span>
-                  </div>
-                  <div className="flex items-center gap-2 font-bold">
-                    <Lock className="w-4 h-4 text-emerald-500 shrink-0" />
-                    <span>{L('Locked Rate & Bonus PL', 'ఫిక్స్‌డ్ ధర & బోనస్ హామీ')}</span>
-                  </div>
-                  <div className="flex items-center gap-2 font-bold">
-                    <QrCode className="w-4 h-4 text-indigo-500 shrink-0" />
-                    <span>{L('Digital Gate-Pass & Receipt', 'డిజిటల్ Gate-Pass & రసీదు')}</span>
-                  </div>
-                  <div className="flex items-center gap-2 font-bold">
-                    <Award className="w-4 h-4 text-amber-500 shrink-0" />
-                    <span>{L('72h Survival & Priority Tier', '72h సర్వైవల్ & ప్రయారిటీ టైర్')}</span>
-                  </div>
-                </div>
                 {renderFilterSortBar(true)}
 
                 {/* GROUPED BUYER SMART TOOLS PANEL (RATE CONVERTER + PRICE WATCHLIST + MATCHMAKER) */}
@@ -8138,38 +8106,6 @@ Please advise immediate treatment protocol.`;
                   )}
                 </div>
 
-                {/* B2B HATCHERY OWNER ADVANTAGE & NO-SHOW PROTECTION BAR */}
-                <div className={`rounded-2xl p-3.5 border border-emerald-500/30 bg-emerald-500/5 grid grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs ${cardBg}`}>
-                  <div className="flex items-center gap-2">
-                    <ShieldCheck className="w-4 h-4 text-emerald-500 shrink-0" />
-                    <div>
-                      <span className="font-extrabold block leading-tight">{L('Zero No-Show Shield', 'నో-షో రక్షణ')}</span>
-                      <span className="text-[10px] opacity-65">{L('Non-refundable 5% advance', 'నాన్-రిఫండబుల్ 5% అడ్వాన్స్')}</span>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Users className="w-4 h-4 text-teal-500 shrink-0" />
-                    <div>
-                      <span className="font-extrabold block leading-tight">{L('Direct Farmer + Mediator Reach', 'రైతు + మీడియేటర్ నెట్‌వర్క్')}</span>
-                      <span className="text-[10px] opacity-65">{L('Instant batch alerts to mediators', 'మీడియేటర్లకు తక్షణ అలర్ట్')}</span>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <ScanLine className="w-4 h-4 text-indigo-500 shrink-0" />
-                    <div>
-                      <span className="font-extrabold block leading-tight">{L('1-Scan Gate Settlement', '1-స్కాన్ సెటిల్‌మెంట్')}</span>
-                      <span className="text-[10px] opacity-65">{L('QR verifies & clears invoice', 'QR తో తక్షణ రసీదు')}</span>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Award className="w-4 h-4 text-amber-500 shrink-0" />
-                    <div>
-                      <span className="font-extrabold block leading-tight">{hatcheryClearedOrders.length} {L('Verified Dispatches', 'పూర్తయిన ఆర్డర్లు')}</span>
-                      <span className="text-[10px] opacity-65">{L('Boosts coastal trust rank', 'మార్కెట్ ర్యాంక్ పెంచుతుంది')}</span>
-                    </div>
-                  </div>
-                </div>
-
                 {/* BELOW HATCHERY DETAILS: 3 CLICKABLE TABS */}
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   <div
@@ -9141,38 +9077,6 @@ Please advise immediate treatment protocol.`;
                   )}
                 </div>
 
-                {/* B2B BROKER ADVANTAGE & COMMISSION PROTECTION STRIP */}
-                <div className={`rounded-2xl p-3.5 border border-teal-500/30 bg-teal-500/5 grid grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs ${cardBg}`}>
-                  <div className="flex items-center gap-2">
-                    <Lock className="w-4 h-4 text-teal-500 shrink-0" />
-                    <div>
-                      <span className="font-extrabold block leading-tight">{L('365-Day Farmer Lock', '365 రోజుల రైతు లాక్')}</span>
-                      <span className="text-[10px] opacity-65">{L('Zero bypass by hatcheries', 'నేరుగా బైపాస్ ఉండదు')}</span>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Wallet className="w-4 h-4 text-emerald-500 shrink-0" />
-                    <div>
-                      <span className="font-extrabold block leading-tight">{L('Guaranteed 2% + Margin', 'ఖచ్చితమైన 2% + మార్జిన్')}</span>
-                      <span className="text-[10px] opacity-65">{L('Auto-tracked every order', 'ప్రతి ఆర్డర్ ట్రాక్ అవుతుంది')}</span>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Bell className="w-4 h-4 text-indigo-500 shrink-0" />
-                    <div>
-                      <span className="font-extrabold block leading-tight">{L('Live Deal Notifications', 'లైవ్ డీల్ నోటిఫికేషన్లు')}</span>
-                      <span className="text-[10px] opacity-65">{L('New batches, packing & payout', 'బ్యాచ్, ప్యాకింగ్ & పేమెంట్ అలర్ట్')}</span>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Send className="w-4 h-4 text-green-500 shrink-0" />
-                    <div>
-                      <span className="font-extrabold block leading-tight">{L('1-Click WhatsApp Quotes', '1-క్లిక్ WhatsApp కోట్స్')}</span>
-                      <span className="text-[10px] opacity-65">{L('Close deals 3x faster', 'వేగంగా బుకింగ్స్ పూర్తి')}</span>
-                    </div>
-                  </div>
-                </div>
-
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                   <div
                     onClick={() => setBrokerTxListModal({ title: 'Upcoming 2% Commission Transactions (On Hold)', list: brokerHeldBookings })}
@@ -10135,42 +10039,159 @@ Please advise immediate treatment protocol.`;
               ))}
             </div>
 
-            <div key={selectedMarketZone} className="p-4 sm:p-5 overflow-y-auto flex-1 min-h-0 space-y-3 text-xs">
+            <div key={selectedMarketZone} className="p-4 sm:p-5 overflow-y-auto flex-1 min-h-0 space-y-4 text-xs">
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <span className="font-extrabold text-sm text-teal-600">{activeMarketZone?.name}</span>
                   <span className="text-[11px] opacity-65 ml-2">({activeMarketZone?.state})</span>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const liveR = Number(activeMarketZone?.rates?.[String(calcInputs.targetCount)] || activeMarketZone?.rates?.['30']);
-                    if (liveR) setCalcInputs(prev => ({ ...prev, marketRatePerKg: liveR }));
-                    setShowMarketRatesModal(false);
-                    setBuyerTab('calculator');
-                    showToast(L(`Applied ${activeMarketZone?.name} live rates to Profit Calculator!`, `${activeMarketZone?.name} లైవ్ ధరలు కాలిక్యులేటర్‌లో అప్లై అయ్యాయి!`));
-                  }}
-                  className="bg-teal-600 hover:bg-teal-700 text-white text-[11px] font-bold px-3 py-1.5 rounded-lg cursor-pointer"
-                >
-                  {L('Use in Calculator', 'కాలిక్యులేటర్‌లో వాడు')}
-                </button>
+                <span className="text-[10px] opacity-65">{L('Tap any count to calculate', 'లెక్కించడానికి కౌంట్ నొక్కండి')}</span>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                {['20', '30', '40', '50', '60', '70', '80', '90', '100'].map((cnt) => (
-                  <div key={cnt} className={`p-3 rounded-xl border flex items-center justify-between ${subCardBg}`}>
-                    <div>
-                      <span className="text-[10px] opacity-60 block">{L('Count', 'కౌంట్')}</span>
-                      <span className="font-extrabold text-sm">{cnt}C</span>
+              <div className="grid grid-cols-3 gap-2">
+                {['20', '30', '40', '50', '60', '70', '80', '90', '100'].map((cnt) => {
+                  const isSel = rateModalCalc.count === cnt;
+                  return (
+                    <button
+                      key={cnt}
+                      type="button"
+                      onClick={() => setRateModalCalc(prev => ({ ...prev, count: cnt }))}
+                      className={`p-2.5 rounded-xl border flex items-center justify-between text-left cursor-pointer transition ${isSel ? 'border-emerald-500 bg-emerald-500/15 ring-1 ring-emerald-500/40' : `${subCardBg} hover:border-teal-500/50`
+                        }`}
+                    >
+                      <div>
+                        <span className="text-[10px] opacity-60 block">{L('Count', 'కౌంట్')}</span>
+                        <span className="font-extrabold text-xs sm:text-sm">{cnt}C</span>
+                      </div>
+                      <div className="text-right">
+                        <span className="text-[10px] opacity-60 block">₹/kg</span>
+                        <span className="font-black text-sm sm:text-base text-emerald-500">₹{activeMarketZone?.rates?.[cnt] ?? '—'}</span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* DIRECT SEED & HARVEST RATE CALCULATOR */}
+              {(() => {
+                const selCnt = Number(rateModalCalc.count) || 30;
+                const liveRate = Number(activeMarketZone?.rates?.[String(selCnt)]) || 0;
+                const seedLakhsNum = Number(rateModalCalc.seedLakhs) || 0;
+                const survNum = Math.min(100, Math.max(0, Number(rateModalCalc.survivalPct) || 0));
+                const weightNum = Number(rateModalCalc.weightKg) || 0;
+                const estKg = rateModalCalc.mode === 'seed'
+                  ? Math.round((seedLakhsNum * 100000 * (survNum / 100)) / selCnt)
+                  : Math.round(weightNum);
+                const estValue = Math.round(estKg * liveRate);
+                return (
+                  <div className={`p-3.5 rounded-2xl border border-teal-500/30 space-y-3 ${subCardBg}`}>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-extrabold text-xs text-teal-500 inline-flex items-center gap-1.5">
+                        <Calculator className="w-4 h-4" /> {L('Direct Seed / Harvest Calculator', 'డైరెక్ట్ సీడ్ / దిగుబడి కాలిక్యులేటర్')}
+                      </span>
+                      <div className="inline-flex rounded-lg border border-slate-400/30 overflow-hidden text-[10px] font-bold">
+                        <button
+                          type="button"
+                          onClick={() => setRateModalCalc(prev => ({ ...prev, mode: 'seed' }))}
+                          className={`px-2.5 py-1 cursor-pointer ${rateModalCalc.mode === 'seed' ? 'bg-teal-600 text-white' : 'opacity-75'}`}
+                        >
+                          {L('By Seed (Lakhs)', 'సీడ్ (లక్షల్లో)')}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setRateModalCalc(prev => ({ ...prev, mode: 'kg' }))}
+                          className={`px-2.5 py-1 cursor-pointer ${rateModalCalc.mode === 'kg' ? 'bg-teal-600 text-white' : 'opacity-75'}`}
+                        >
+                          {L('By Weight (Kg)', 'బరువు (కేజీల్లో)')}
+                        </button>
+                      </div>
                     </div>
-                    <div className="text-right">
-                      <span className="text-[10px] opacity-60 block">₹ / kg</span>
-                      <span className="font-black text-base text-emerald-500">₹{activeMarketZone?.rates?.[cnt] ?? '—'}</span>
+
+                    {rateModalCalc.mode === 'seed' ? (
+                      <div className="grid grid-cols-3 gap-2">
+                        <div>
+                          <label className="text-[10px] font-bold opacity-70 block mb-1">{L('Seed (Lakhs)', 'సీడ్ (లక్షలు)')}</label>
+                          <input
+                            type="text"
+                            inputMode="decimal"
+                            placeholder="1"
+                            value={rateModalCalc.seedLakhs}
+                            onChange={(e) => setRateModalCalc(prev => ({ ...prev, seedLakhs: e.target.value.replace(/[^0-9.]/g, '').replace(/^0+(?=\d)/, '').slice(0, 5) }))}
+                            className={`w-full border rounded-lg px-2 py-1.5 text-xs font-bold select-text ${inputCls}`}
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[10px] font-bold opacity-70 block mb-1">{L('Survival (%)', 'సర్వైవల్ (%)')}</label>
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            maxLength={3}
+                            placeholder="80"
+                            value={rateModalCalc.survivalPct}
+                            onChange={(e) => setRateModalCalc(prev => ({ ...prev, survivalPct: e.target.value.replace(/\D/g, '').replace(/^0+(?=\d)/, '').slice(0, 3) }))}
+                            className={`w-full border rounded-lg px-2 py-1.5 text-xs font-bold select-text ${inputCls}`}
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[10px] font-bold opacity-70 block mb-1">{L('Count', 'కౌంట్')}</label>
+                          <select
+                            value={rateModalCalc.count}
+                            onChange={(e) => setRateModalCalc(prev => ({ ...prev, count: e.target.value }))}
+                            className={`w-full border rounded-lg px-2 py-1.5 text-xs font-bold ${inputCls}`}
+                          >
+                            {['20', '30', '40', '50', '60', '70', '80', '90', '100'].map(c => (
+                              <option key={c} value={c}>{c}C (₹{activeMarketZone?.rates?.[c] ?? '—'})</option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <label className="text-[10px] font-bold opacity-70 block mb-1">{L('Harvest Weight (kg)', 'దిగుబడి బరువు (kg)')}</label>
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            placeholder="1000"
+                            value={rateModalCalc.weightKg}
+                            onChange={(e) => setRateModalCalc(prev => ({ ...prev, weightKg: e.target.value.replace(/\D/g, '').replace(/^0+(?=\d)/, '').slice(0, 6) }))}
+                            className={`w-full border rounded-lg px-2 py-1.5 text-xs font-bold select-text ${inputCls}`}
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[10px] font-bold opacity-70 block mb-1">{L('Count', 'కౌంట్')}</label>
+                          <select
+                            value={rateModalCalc.count}
+                            onChange={(e) => setRateModalCalc(prev => ({ ...prev, count: e.target.value }))}
+                            className={`w-full border rounded-lg px-2 py-1.5 text-xs font-bold ${inputCls}`}
+                          >
+                            {['20', '30', '40', '50', '60', '70', '80', '90', '100'].map(c => (
+                              <option key={c} value={c}>{c}C (₹{activeMarketZone?.rates?.[c] ?? '—'})</option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="bg-slate-900 text-white rounded-xl p-3 grid grid-cols-3 gap-2 text-center">
+                      <div>
+                        <span className="text-[10px] text-slate-400 block">{L('Est. Harvest', 'అంచనా బరువు')}</span>
+                        <b className="text-xs sm:text-sm text-sky-300">{estKg.toLocaleString('en-IN')} kg</b>
+                      </div>
+                      <div>
+                        <span className="text-[10px] text-slate-400 block">{selCnt}C {L('Rate', 'ధర')}</span>
+                        <b className="text-xs sm:text-sm text-emerald-300">₹{liveRate}/kg</b>
+                      </div>
+                      <div>
+                        <span className="text-[10px] text-slate-400 block">{L('Est. Value', 'అంచనా విలువ')}</span>
+                        <b className="text-xs sm:text-sm text-amber-300">₹{estValue.toLocaleString('en-IN')}</b>
+                      </div>
                     </div>
                   </div>
-                ))}
-              </div>
-              <p className="text-[11px] opacity-60 pt-1">
+                );
+              })()}
+
+              <p className="text-[11px] opacity-60">
                 {L('Indicative daily farm-gate Vannamei rates updated automatically from live Indian aqua market feeds and Admin desk updates. Actual plant billing may vary ±₹5–₹10/kg by quality & harvest time.', 'ఇవి రోజువారీ సూచిక ఫార్మ్-గేట్ వనామీ ధరలు. నాణ్యత మరియు పంట సమయాన్ని బట్టి ±₹5–₹10/kg మారవచ్చు.')}
               </p>
             </div>
