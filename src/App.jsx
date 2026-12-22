@@ -1673,6 +1673,22 @@ function AquaMarkApp() {
     return Number.isNaN(n) ? '' : n;
   };
 
+  const formatSeedStock = (val) => {
+    const n = Number(val) || 0;
+    if (n >= 1000000) {
+      const m = parseFloat((n / 1000000).toFixed(2));
+      return `${m} ${m === 1 ? 'Million' : 'Millions'}`;
+    }
+    if (n >= 100000) {
+      const l = parseFloat((n / 100000).toFixed(2));
+      return `${l} ${l === 1 ? 'Lakh' : 'Lakhs'}`;
+    }
+    if (n >= 1000) {
+      return `${parseFloat((n / 1000).toFixed(1))}k`;
+    }
+    return n.toLocaleString('en-IN');
+  };
+
   const toggleExpandBatch = (id) => {
     setExpandedBatchIds(prev => ({ ...prev, [id]: !prev[id] }));
   };
@@ -6526,7 +6542,7 @@ function AquaMarkApp() {
                                       <span className="truncate">{isUnlocked ? batch.realName : (batch.hatcheryCode || 'Verified Hatchery')}</span>
                                     </div>
                                     <div className="text-[11px] opacity-70 truncate">
-                                      {batch.zone} • {batch.plStage} • {((batch.availableStock || 0) / 100000).toFixed(1).replace(/\.0$/, '')}L PL
+                                      {batch.zone} • {batch.plStage} • {formatSeedStock(batch.availableStock)} PL
                                     </div>
                                   </div>
                                   <div className="flex items-center gap-2 shrink-0">
@@ -6623,7 +6639,7 @@ function AquaMarkApp() {
                                         <div><span className="text-[11px] opacity-60 block">{t.stage}</span><span className="text-sm font-bold">{batch.plStage}</span></div>
                                         <div><span className="text-[11px] opacity-60 block">{t.salinity}</span><span className="text-sm font-bold text-teal-500">{batch.salinity} PPT</span></div>
                                         <div><span className="text-[11px] opacity-60 block">{t.bonus}</span><span className="text-sm font-bold text-emerald-500">+{batch.bonusPercent}%</span></div>
-                                        <div><span className="text-[11px] opacity-60 block">{t.stock}</span><span className="text-sm font-bold">{(batch.availableStock || 0).toLocaleString('en-IN')}</span></div>
+                                        <div><span className="text-[11px] opacity-60 block">{t.stock}</span><span className="text-xs sm:text-sm font-bold whitespace-nowrap">{formatSeedStock(batch.availableStock)}</span></div>
                                       </div>
 
                                       {/* FEATURE 17: HATCHERY HOLIDAY / DISPATCH NOTICE BAR */}
@@ -6658,19 +6674,19 @@ function AquaMarkApp() {
                                       {/* POND COVERAGE QUICK-ESTIMATOR ON CARD */}
                                       <div onClick={(e) => e.stopPropagation()} className={`border rounded-xl p-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] ${subCardBg}`}>
                                         <span className="font-bold opacity-80">{L('Pond Coverage Estimator:', 'చెరువు విస్తీర్ణం అంచనా:')}</span>
-                                        <div className="flex items-center gap-1.5">
+                                        <div className="flex flex-wrap items-center gap-1.5">
                                           {[30, 40, 50].map(d => (
                                             <button
                                               key={d}
                                               type="button"
                                               onClick={() => setCardDensityChoice(prev => ({ ...prev, [batch.id]: d }))}
-                                              className={`px-2 py-0.5 rounded font-bold border cursor-pointer ${selectedDens === d ? 'bg-teal-600 text-white border-teal-600' : cardBg}`}
+                                              className={`px-2 py-0.5 rounded font-bold border cursor-pointer whitespace-nowrap ${selectedDens === d ? 'bg-teal-600 text-white border-teal-600' : cardBg}`}
                                             >
                                               {d}/m²
                                             </button>
                                           ))}
-                                          <span className="font-extrabold text-teal-500 pl-1">≈ {acresCovered} Acres</span>
-                                          <span className="bg-teal-500/15 text-teal-600 font-extrabold px-2 py-0.5 rounded-lg">
+                                          <span className="font-extrabold text-teal-500 pl-1 whitespace-nowrap">≈ {acresCovered} Acres</span>
+                                          <span className="bg-teal-500/15 text-teal-600 font-extrabold px-2 py-0.5 rounded-lg whitespace-nowrap">
                                             ₹{Math.round(4046.86 * selectedDens * (batch.pricePer1000 || 0.43)).toLocaleString('en-IN')}/Acre
                                           </span>
                                         </div>
@@ -8269,23 +8285,23 @@ Please advise immediate treatment protocol.`;
                                           >
                                             {b.paused ? <><PlayCircle className="w-3.5 h-3.5 shrink-0" /> Resume Live</> : <><PauseCircle className="w-3.5 h-3.5 shrink-0" /> Pause</>}
                                           </button>
-                                          {/* BOTTOM-LEFT: EDIT BATCH (OR SAVE/CANCEL WHEN EDITING) */}
+                                          {/* BOTTOM-LEFT: EDIT BATCH (OR SAVE + CANCEL IN SEPARATE GRID CELLS) */}
                                           {isEditing ? (
-                                            <div className="flex items-center gap-1.5">
-                                              <button type="button" onClick={() => saveEditedBatch(b.id)} className="flex-1 bg-emerald-600 text-white text-xs font-bold px-3 py-2 sm:py-1.5 rounded-xl sm:rounded-lg cursor-pointer whitespace-nowrap">
+                                            <>
+                                              <button type="button" onClick={() => saveEditedBatch(b.id)} className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3 py-2 sm:py-1.5 rounded-xl sm:rounded-lg inline-flex items-center justify-center cursor-pointer whitespace-nowrap">
                                                 {t.saveChangesBtn}
                                               </button>
-                                              <button type="button" onClick={() => setEditingBatchId(null)} className={`border text-xs font-bold px-2.5 py-2 sm:py-1.5 rounded-xl sm:rounded-lg cursor-pointer whitespace-nowrap ${cardBg}`}>
+                                              <button type="button" onClick={() => setEditingBatchId(null)} className={`border text-xs font-bold px-3 py-2 sm:py-1.5 rounded-xl sm:rounded-lg inline-flex items-center justify-center cursor-pointer whitespace-nowrap ${cardBg}`}>
                                                 Cancel
                                               </button>
-                                            </div>
+                                            </>
                                           ) : (
                                             <button type="button" onClick={() => startEditingBatch(b)} className={`border text-xs font-bold px-3 py-2 sm:py-1.5 rounded-xl sm:rounded-lg inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${cardBg}`}>
                                               <Edit3 className="w-3.5 h-3.5 text-teal-600 shrink-0" /> {t.editBatchBtn}
                                             </button>
                                           )}
-                                          {/* BOTTOM-RIGHT: REMOVE */}
-                                          <button type="button" onClick={() => removeBatch(b.id)} className="bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-500 text-xs font-bold px-3 py-2 sm:py-1.5 rounded-xl sm:rounded-lg inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap">
+                                          {/* BOTTOM-RIGHT: REMOVE (FULL-WIDTH ROW ON MOBILE WHEN EDITING SO ZERO OVERLAP) */}
+                                          <button type="button" onClick={() => removeBatch(b.id)} className={`${isEditing ? 'col-span-2 sm:col-span-1' : ''} bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-500 text-xs font-bold px-3 py-2 sm:py-1.5 rounded-xl sm:rounded-lg inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap`}>
                                             <Trash2 className="w-3.5 h-3.5 shrink-0" /> {t.removeBtn}
                                           </button>
                                         </div>
@@ -8529,7 +8545,7 @@ Please advise immediate treatment protocol.`;
                                           <div><span className="text-[10px] opacity-55 block">{t.salinity}</span><b className="text-teal-500">{b.salinity} PPT</b></div>
                                           <div><span className="text-[10px] opacity-55 block">{t.perSeed}</span><b>₹{(Number(b.pricePer1000) || 0).toFixed(2)}</b></div>
                                           <div><span className="text-[10px] opacity-55 block">{t.bonus}</span><b className="text-emerald-500">+{b.bonusPercent}%</b></div>
-                                          <div><span className="text-[10px] opacity-55 block">{t.stock}</span><b>{(b.availableStock || 0).toLocaleString('en-IN')}</b></div>
+                                          <div><span className="text-[10px] opacity-55 block">{t.stock}</span><b className="whitespace-nowrap">{formatSeedStock(b.availableStock)}</b></div>
                                         </div>
                                       )}
                                       {!isEditing && (
@@ -9400,7 +9416,7 @@ Please advise immediate treatment protocol.`;
                                       <span className="truncate">{isUnlocked ? batch.realName : (batch.hatcheryCode || 'Verified Hatchery')}</span>
                                     </div>
                                     <div className="text-[11px] opacity-70 truncate">
-                                      {batch.zone} • {batch.plStage} • {((batch.availableStock || 0) / 100000).toFixed(1).replace(/\.0$/, '')}L PL
+                                      {batch.zone} • {batch.plStage} • {formatSeedStock(batch.availableStock)} PL
                                     </div>
                                   </div>
                                   <div className="flex items-center gap-2 shrink-0">
@@ -9502,7 +9518,7 @@ Please advise immediate treatment protocol.`;
                                         <div><span className="text-[11px] opacity-60 block">{t.stage}</span><span className="text-sm font-bold">{batch.plStage}</span></div>
                                         <div><span className="text-[11px] opacity-60 block">{t.salinity}</span><span className="text-sm font-bold text-teal-500">{batch.salinity} PPT</span></div>
                                         <div><span className="text-[11px] opacity-60 block">{t.bonus}</span><span className="text-sm font-bold text-emerald-500">+{batch.bonusPercent}%</span></div>
-                                        <div><span className="text-[11px] opacity-60 block">{t.stock}</span><span className="text-sm font-bold">{(batch.availableStock || 0).toLocaleString('en-IN')}</span></div>
+                                        <div><span className="text-[11px] opacity-60 block">{t.stock}</span><span className="text-xs sm:text-sm font-bold whitespace-nowrap">{formatSeedStock(batch.availableStock)}</span></div>
                                       </div>
 
                                       <div onClick={(e) => e.stopPropagation()} className={`border rounded-xl p-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] ${subCardBg}`}>
@@ -11017,7 +11033,7 @@ Please advise immediate treatment protocol.`;
                 <div className="flex items-center justify-between text-xs">
                   <div>
                     <span className="font-extrabold block">{selectedBatch.hatcheryCode || 'Verified Hatchery'} ({selectedBatch.plStage})</span>
-                    <span className="opacity-75">{selectedBatch.species} • Remaining: {(selectedBatch.availableStock || 0).toLocaleString('en-IN')} PL</span>
+                    <span className="opacity-75">{selectedBatch.species} • Remaining: {formatSeedStock(selectedBatch.availableStock)} PL</span>
                   </div>
                   <div className="text-right font-black text-teal-600 text-base">
                     ₹{(selectedBatch.pricePer1000 || 0).toFixed(2)}<span className="text-[10px] font-normal block">/seed</span>
