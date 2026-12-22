@@ -836,7 +836,7 @@ const DICT = {
     signUpTab: 'Sign Up (కొత్త ఖాతా)',
     loginTab: 'Login (లాగిన్)',
     nameLabels: { buyer: 'రైతు పూర్తి పేరు', seller: 'యజమాని పూర్తి పేరు', mediator: 'బ్రోకర్ పూర్తి పేరు' },
-    namePlaceholders: { buyer: 'ఉదా: రాము నాయుడు', seller: 'ఉదా: వెంకట సుబ్బారావు', mediator: 'ఉదా: శ్రీనివాస రావు' },
+    namePlaceholders: { buyer: 'ఉదా: Naga Varun', seller: 'ఉదా: Baburao', mediator: 'ఉదా: Sandeep' },
     mobileLabel: 'మొబైల్ నంబర్ (10 అంకెలు)',
     verifyWaBtn: 'Verify via Email OTP',
     verifyingWaAnim: 'Email OTP వెరిఫై అవుతోంది...',
