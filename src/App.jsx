@@ -3490,7 +3490,7 @@ function AquaMarkApp() {
       quantity: qty,
       bonusSeeds,
       pondSplitCount: Number(bookingForm.pondSplitCount) || 1,
-      includeTransport: bookingForm.includeTransport,
+      includeTransport: false,
       pondSalinity: bookingForm.pondSalinity,
       packingDate: bookingForm.packingDate,
       packingTimeSlot: bookingForm.packingTimeSlot,
@@ -3596,7 +3596,7 @@ function AquaMarkApp() {
 
     const marginPaiseNum = Math.min(99, Math.max(0, Number(bookingForm.brokerMarginPaise) || 0));
     const hatcheryFixedCost = Math.round(requestedQty * (Number(liveBatch.pricePer1000) || 0.42));
-    const transportCost = bookingForm.includeTransport ? 1500 : 0;
+    const transportCost = 0;
     const brokerExtraMarginTotal = currentUser?.role === 'mediator' ? Math.round(requestedQty * (marginPaiseNum / 100)) : 0;
     const totalPayable = hatcheryFixedCost + brokerExtraMarginTotal + transportCost;
     const advance5Pct = Math.max(1000, Math.round(hatcheryFixedCost * 0.05));
@@ -4649,7 +4649,7 @@ function AquaMarkApp() {
       pondSalinity: String(bk.pondSalinity || 15),
       packingDate: liveBatch.availableDate || prev.packingDate,
       packingTimeSlot: liveBatch.availableTimeSlot || 'All Day (24 Hours Flexible)',
-      includeTransport: Boolean(bk.includeTransport),
+      includeTransport: false,
       upiSubMode: 'QR',
       qrRevealed: false,
       utrReference: ''
@@ -5096,7 +5096,7 @@ function AquaMarkApp() {
     if (!activePolicyPage) return null;
     return (
       <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-xs z-[9990] flex items-center justify-center p-3 sm:p-5">
-        <div className={`rounded-2xl max-w-2xl w-full shadow-2xl border max-h-[90vh] flex flex-col overflow-hidden ${cardBg}`}>
+        <div className={`rounded-2xl max-w-2xl w-full h-[82vh] sm:h-[600px] max-h-[88vh] shadow-2xl border flex flex-col overflow-hidden ${cardBg}`}>
           <div className="px-5 py-4 border-b border-slate-300/25 flex items-center justify-between gap-2 shrink-0">
             <div className="flex items-center gap-2 min-w-0">
               <ShieldCheck className="w-5 h-5 text-teal-600 shrink-0" />
@@ -5121,7 +5121,7 @@ function AquaMarkApp() {
             ))}
           </div>
 
-          <div className="p-5 overflow-y-auto space-y-3.5 text-xs sm:text-[13px] leading-relaxed flex-1 select-text">
+          <div key={activePolicyPage} className="p-5 overflow-y-auto space-y-3.5 text-xs sm:text-[13px] leading-relaxed flex-1 min-h-0 select-text">
             {activePolicyPage === 'about' && (
               <>
                 <h4 className="font-extrabold text-sm sm:text-base text-teal-600">About AquaMark</h4>
@@ -6974,7 +6974,7 @@ function AquaMarkApp() {
                   <div className="grid grid-cols-3 gap-2 pt-1 border-t border-slate-300/20">
                     <div>
                       <label className="text-[10px] font-bold opacity-75 block mb-1">{L('Molting %', 'మోల్టింగ్ %')}</label>
-                      <input type="number" min="0" max="100" value={newPondForm.moltingPct ?? 12} onChange={(e) => setNewPondForm({ ...newPondForm, moltingPct: cleanNum(e.target.value) })} className={`w-full border rounded-xl px-2 py-1.5 text-xs font-bold select-text ${inputCls}`} />
+                      <input type="number" min="0" max="100" value={newPondForm.moltingPct ?? ''} onChange={(e) => setNewPondForm({ ...newPondForm, moltingPct: cleanNum(e.target.value) })} className={`w-full border rounded-xl px-2 py-1.5 text-xs font-bold select-text ${inputCls}`} />
                     </div>
                     <div>
                       <label className="text-[10px] font-bold opacity-75 block mb-1">{L('Gut Status', 'గట్ స్థితి')}</label>
@@ -7352,7 +7352,7 @@ function AquaMarkApp() {
                       </div>
                     </div>
                     <div className={`p-3 rounded-xl border text-xs ${subCardBg}`}>
-                      Salinity Variance: <b>{Math.abs(acclimCalc.hatcheryPpt - acclimCalc.pondPpt)} PPT</b> • Required Acclimatization Time: <b className="text-teal-500">{Math.abs(acclimCalc.hatcheryPpt - acclimCalc.pondPpt) * 4} Hours</b> (1 PPT every 4 hrs).
+                      Salinity Variance: <b>{Math.abs((Number(acclimCalc.hatcheryPpt) || 0) - (Number(acclimCalc.pondPpt) || 0))} PPT</b> • Required Acclimatization Time: <b className="text-teal-500">{Math.abs((Number(acclimCalc.hatcheryPpt) || 0) - (Number(acclimCalc.pondPpt) || 0)) * 4} Hours</b> (1 PPT every 4 hrs).
                     </div>
                     {/* FEATURE 6: LIVE SALINITY ACCLIMATIZATION COUNTDOWN TIMER */}
                     {(() => {
@@ -8461,7 +8461,7 @@ Please advise immediate treatment protocol.`;
                                         <div className={`grid grid-cols-2 sm:grid-cols-5 gap-2 text-center p-2.5 rounded-lg border text-xs ${cardBg}`}>
                                           <div><span className="text-[10px] opacity-55 block">{t.stage}</span><b>{b.plStage}</b></div>
                                           <div><span className="text-[10px] opacity-55 block">{t.salinity}</span><b className="text-teal-500">{b.salinity} PPT</b></div>
-                                          <div><span className="text-[10px] opacity-55 block">{t.perSeed}</span><b>₹{b.pricePer1000.toFixed(2)}</b></div>
+                                          <div><span className="text-[10px] opacity-55 block">{t.perSeed}</span><b>₹{(Number(b.pricePer1000) || 0).toFixed(2)}</b></div>
                                           <div><span className="text-[10px] opacity-55 block">{t.bonus}</span><b className="text-emerald-500">+{b.bonusPercent}%</b></div>
                                           <div><span className="text-[10px] opacity-55 block">{t.stock}</span><b>{(b.availableStock || 0).toLocaleString('en-IN')}</b></div>
                                         </div>
@@ -10522,16 +10522,20 @@ Please advise immediate treatment protocol.`;
                       type="number"
                       min="0"
                       max="45"
+                      placeholder="PPT"
                       value={inspectPondPpt}
-                      onChange={(e) => setInspectPondPpt(Number(e.target.value))}
+                      onChange={(e) => setInspectPondPpt(cleanNum(e.target.value))}
                       className={`w-16 border rounded-lg px-2 py-1 text-xs font-bold select-text ${inputCls}`}
                     />
                     <span className="text-[11px] font-bold text-teal-500">
-                      Δ {Math.abs((inspectedBatch.salinity || 16) - inspectPondPpt)} PPT
+                      {inspectPondPpt === '' ? '—' : `Δ ${Math.abs((inspectedBatch.salinity || 16) - (Number(inspectPondPpt) || 0))} PPT`}
                     </span>
                   </div>
                   {(() => {
-                    const diff = Math.abs((inspectedBatch.salinity || 16) - inspectPondPpt);
+                    if (inspectPondPpt === '') {
+                      return <div className="text-[11px] opacity-65">{L('Enter pond PPT to check acclimatization time.', 'చెరువు PPT నమోదు చేయండి.')}</div>;
+                    }
+                    const diff = Math.abs((inspectedBatch.salinity || 16) - (Number(inspectPondPpt) || 0));
                     return (
                       <div className="text-[11px] font-semibold">
                         Acclimatize: <b>{diff * 4} hrs</b> • Risk:{' '}
@@ -10878,7 +10882,7 @@ Please advise immediate treatment protocol.`;
                       inputMode="numeric"
                       maxLength={2}
                       value={bookingForm.pondSalinity}
-                      onChange={(e) => setBookingForm({ ...bookingForm, pondSalinity: e.target.value.replace(/\D/g, '').slice(0, 2) })}
+                      onChange={(e) => setBookingForm({ ...bookingForm, pondSalinity: e.target.value.replace(/\D/g, '').replace(/^0+(?=\d)/, '').slice(0, 2) })}
                       className={`w-full border rounded-xl px-2.5 py-2 text-sm font-bold select-text ${inputCls}`}
                     />
                   </div>
@@ -10920,16 +10924,6 @@ Please advise immediate treatment protocol.`;
                   </div>
                 </div>
 
-                <label className={`flex items-center gap-2.5 border rounded-xl p-2.5 cursor-pointer text-xs font-bold ${subCardBg}`}>
-                  <input
-                    type="checkbox"
-                    checked={bookingForm.includeTransport}
-                    onChange={(e) => setBookingForm({ ...bookingForm, includeTransport: e.target.checked })}
-                  />
-                  <Truck className="w-4 h-4 text-teal-600" />
-                  {t.transportAddonLabel}
-                </label>
-
                 <div className="space-y-2 pt-1">
                   <label className="text-xs font-bold opacity-75 block">{L('Select Payment Option', 'పేమెంట్ విధానం ఎంచుకోండి')}</label>
                   <div className="grid grid-cols-2 gap-2">
@@ -10952,7 +10946,7 @@ Please advise immediate treatment protocol.`;
                     const qtyTmp = computeSeedCount(bookingForm.qtyAmount, bookingForm.qtyUnit);
                     const hatchTmp = Math.round(qtyTmp * (selectedBatch.pricePer1000 || 0.42));
                     const brkTmp = currentUser.role === 'mediator' ? Math.round(qtyTmp * ((Number(bookingForm.brokerMarginPaise) || 0) / 100)) : 0;
-                    const maxFull = hatchTmp + brkTmp + (bookingForm.includeTransport ? 1500 : 0);
+                    const maxFull = hatchTmp + brkTmp;
                     const minAdv = Math.max(1000, Math.round(hatchTmp * 0.05));
                     const isUpi = bookingForm.paymentMethod === 'DIRECT_UPI';
                     const capMax = isUpi ? Math.min(maxFull, MAX_UPI_AMOUNT_INR) : maxFull;
@@ -11033,7 +11027,7 @@ Please advise immediate treatment protocol.`;
                 </div>
               </div>
 
-              {Math.abs((selectedBatch.salinity || 15) - (Number(bookingForm.pondSalinity) || 15)) > 4 && (
+              {bookingForm.pondSalinity !== '' && Math.abs((selectedBatch.salinity || 15) - Number(bookingForm.pondSalinity)) > 4 && (
                 <div className="bg-amber-500/15 border border-amber-500/30 rounded-xl p-3 text-xs text-amber-600 flex items-start gap-2">
                   <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
                   <span>{t.salinityWarn}</span>
@@ -11046,7 +11040,7 @@ Please advise immediate treatment protocol.`;
                 const isBelowMin = qty < minRequired;
                 const hatcheryFixedCost = Math.round(qty * (selectedBatch.pricePer1000 || 0.42));
                 const brokerMarginEarn = currentUser.role === 'mediator' ? Math.round(qty * ((Number(bookingForm.brokerMarginPaise) || 0) / 100)) : 0;
-                const total = hatcheryFixedCost + brokerMarginEarn + (bookingForm.includeTransport ? 1500 : 0);
+                const total = hatcheryFixedCost + brokerMarginEarn;
                 const adv5 = Math.max(1000, Math.round(hatcheryFixedCost * 0.05));
                 const isFullOpt = bookingForm.paymentOption === 'FULL';
                 const customTyped = (bookingForm.customFullAmount !== undefined && bookingForm.customFullAmount !== '')

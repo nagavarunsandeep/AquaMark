@@ -1533,10 +1533,10 @@ export default function SuperAdmin() {
                                         <h2 className="text-sm sm:text-base font-extrabold">Live Site Visitors (Real-Time)</h2>
                                         <span
                                             className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full inline-flex items-center gap-1 ${liveConnStatus === 'live'
-                                                ? 'bg-emerald-500/15 text-emerald-500'
-                                                : liveConnStatus === 'error'
-                                                    ? 'bg-rose-500/15 text-rose-500'
-                                                    : 'bg-amber-500/15 text-amber-500'
+                                                    ? 'bg-emerald-500/15 text-emerald-500'
+                                                    : liveConnStatus === 'error'
+                                                        ? 'bg-rose-500/15 text-rose-500'
+                                                        : 'bg-amber-500/15 text-amber-500'
                                                 }`}
                                         >
                                             <span className={`w-1.5 h-1.5 rounded-full ${liveConnStatus === 'live' ? 'bg-emerald-500 animate-pulse' : liveConnStatus === 'error' ? 'bg-rose-500' : 'bg-amber-500'}`} />
@@ -2373,10 +2373,10 @@ export default function SuperAdmin() {
                                 {kvStore.admin_broadcast?.active ? (
                                     <div className="space-y-3">
                                         <div className={`rounded-xl p-3.5 border text-xs space-y-1 ${kvStore.admin_broadcast.priority === 'urgent'
-                                            ? 'bg-rose-500/10 border-rose-500/40'
-                                            : kvStore.admin_broadcast.priority === 'warning'
-                                                ? 'bg-amber-500/10 border-amber-500/40'
-                                                : 'bg-teal-500/10 border-teal-500/40'
+                                                ? 'bg-rose-500/10 border-rose-500/40'
+                                                : kvStore.admin_broadcast.priority === 'warning'
+                                                    ? 'bg-amber-500/10 border-amber-500/40'
+                                                    : 'bg-teal-500/10 border-teal-500/40'
                                             }`}>
                                             <div className="flex items-center justify-between gap-2">
                                                 <span className="font-extrabold">{kvStore.admin_broadcast.title}</span>
@@ -2531,8 +2531,8 @@ export default function SuperAdmin() {
                                     disabled={updatingSupport}
                                     onClick={handleTogglePublicPhoneKycMode}
                                     className={`px-3.5 py-2 rounded-xl text-xs font-bold border cursor-pointer inline-flex items-center gap-1.5 ${kycModeOn
-                                        ? 'bg-amber-500/15 border-amber-500/40 text-amber-600'
-                                        : 'bg-emerald-500/15 border-emerald-500/40 text-emerald-600'
+                                            ? 'bg-amber-500/15 border-amber-500/40 text-amber-600'
+                                            : 'bg-emerald-500/15 border-emerald-500/40 text-emerald-600'
                                         }`}
                                 >
                                     {kycModeOn ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
@@ -2578,10 +2578,10 @@ export default function SuperAdmin() {
                                                             <span className="text-xs font-bold">{tk.category}</span>
                                                             <span
                                                                 className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${isResolved
-                                                                    ? 'bg-emerald-500/15 text-emerald-500'
-                                                                    : isEscalated
-                                                                        ? 'bg-rose-500/15 text-rose-500'
-                                                                        : 'bg-amber-500/15 text-amber-500'
+                                                                        ? 'bg-emerald-500/15 text-emerald-500'
+                                                                        : isEscalated
+                                                                            ? 'bg-rose-500/15 text-rose-500'
+                                                                            : 'bg-amber-500/15 text-amber-500'
                                                                     }`}
                                                             >
                                                                 {isResolved ? 'RESOLVED' : isEscalated ? `ESCALATED (${Math.floor(ageHrs / 24)}d)` : `OPEN (${ageHrs}h ago)`}
