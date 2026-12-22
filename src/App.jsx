@@ -1456,6 +1456,7 @@ function AquaMarkApp() {
           if (item.key === 'user_emails') setUserEmails(item.value || {});
           if (item.key === 'support_tickets') setSupportTickets(Array.isArray(item.value) ? item.value : []);
           if (item.key === 'support_config') setSupportConfig(item.value && typeof item.value === 'object' ? item.value : { publicPhoneKycMode: false });
+          if (item.key === 'market_rates' && item.value?.zones) setAdminMarketRatesOverride(item.value);
         });
       }
 
@@ -1777,8 +1778,60 @@ function AquaMarkApp() {
   const [videoRequestForm, setVideoRequestForm] = useState({ name: '', whatsapp: '', note: '' });
   const [showSellerVideoModal, setShowSellerVideoModal] = useState(false);
   const [gatePassBooking, setGatePassBooking] = useState(null);
-  const [transitPredictorBatch, setTransitPredictorBatch] = useState(null);
-  const [transitDistanceKm, setTransitDistanceKm] = useState(140);
+  // Live Multi-Zone Daily Market Rates (Auto-fetched from /api/live-market-rates + Supabase Admin Override)
+  const DEFAULT_MARKET_ZONES = {
+    ap_bhimavaram: { id: 'ap_bhimavaram', name: 'Andhra (Bhimavaram)', state: 'Andhra Pradesh', rates: { '20': 610, '30': 510, '40': 450, '50': 405, '60': 370, '70': 340, '80': 310, '90': 290, '100': 280 } },
+    ap_nellore: { id: 'ap_nellore', name: 'Andhra (Nellore)', state: 'Andhra Pradesh', rates: { '20': 615, '30': 515, '40': 455, '50': 410, '60': 375, '70': 345, '80': 315, '90': 295, '100': 285 } },
+    ap_kakinada: { id: 'ap_kakinada', name: 'Andhra (Kakinada)', state: 'Andhra Pradesh', rates: { '20': 605, '30': 505, '40': 445, '50': 400, '60': 365, '70': 335, '80': 305, '90': 285, '100': 275 } },
+    tn_chennai: { id: 'tn_chennai', name: 'Tamil Nadu (Chennai)', state: 'Tamil Nadu', rates: { '20': 620, '30': 520, '40': 460, '50': 415, '60': 380, '70': 350, '80': 320, '90': 300, '100': 290 } },
+    od_balasore: { id: 'od_balasore', name: 'Odisha (Balasore)', state: 'Odisha', rates: { '20': 595, '30': 495, '40': 435, '50': 390, '60': 355, '70': 325, '80': 295, '90': 275, '100': 265 } },
+    gj_surat: { id: 'gj_surat', name: 'Gujarat (Surat)', state: 'Gujarat', rates: { '20': 600, '30': 500, '40': 440, '50': 395, '60': 360, '70': 330, '80': 300, '90': 280, '100': 270 } },
+    wb_contai: { id: 'wb_contai', name: 'West Bengal (Contai)', state: 'West Bengal', rates: { '20': 595, '30': 495, '40': 435, '50': 390, '60': 355, '70': 325, '80': 295, '90': 275, '100': 265 } }
+  };
+  const [marketRatesData, setMarketRatesData] = useState(() => safeLoadStorage('aqm_live_market_rates', {
+    updatedDate: new Date().toISOString().slice(0, 10),
+    source: 'Live Daily Feed',
+    liveSynced: false,
+    zones: DEFAULT_MARKET_ZONES
+  }));
+  const [selectedMarketZone, setSelectedMarketZone] = useState(() => {
+    try { return localStorage.getItem('aqm_market_zone') || 'ap_bhimavaram'; } catch { return 'ap_bhimavaram'; }
+  });
+  const [showMarketRatesModal, setShowMarketRatesModal] = useState(false);
+  const [isRefreshingRates, setIsRefreshingRates] = useState(false);
+  const [adminMarketRatesOverride, setAdminMarketRatesOverride] = useState(null);
+
+  const effectiveMarketZones = (adminMarketRatesOverride?.zones && Object.keys(adminMarketRatesOverride.zones).length > 0)
+    ? adminMarketRatesOverride.zones
+    : (marketRatesData?.zones || DEFAULT_MARKET_ZONES);
+  const activeMarketZone = effectiveMarketZones[selectedMarketZone] || effectiveMarketZones.ap_bhimavaram || DEFAULT_MARKET_ZONES.ap_bhimavaram;
+  const activeMarketUpdatedDate = adminMarketRatesOverride?.updatedDate || marketRatesData?.updatedDate || new Date().toISOString().slice(0, 10);
+  const activeMarketSource = adminMarketRatesOverride?.source || marketRatesData?.source || 'Live Daily Feed';
+
+  const fetchLiveMarketRates = async (forceRefresh = false) => {
+    setIsRefreshingRates(true);
+    try {
+      const res = await fetch(`/api/live-market-rates${forceRefresh ? '?refresh=1' : ''}`);
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.ok && data?.zones) {
+          setMarketRatesData(data);
+          try { localStorage.setItem('aqm_live_market_rates', JSON.stringify(data)); } catch { }
+        }
+      }
+    } catch { /* offline fallback already loaded */ }
+    finally { setIsRefreshingRates(false); }
+  };
+
+  useEffect(() => {
+    fetchLiveMarketRates(false);
+  }, []);
+
+  useEffect(() => {
+    try { localStorage.setItem('aqm_market_zone', selectedMarketZone); } catch { }
+  }, [selectedMarketZone]);
+
+  const [googleMapsModalBatch, setGoogleMapsModalBatch] = useState(null);
 
   const [inspectedBatch, setInspectedBatch] = useState(null);
   const [inspectedBuyerBooking, setInspectedBuyerBooking] = useState(null);
@@ -2000,7 +2053,7 @@ function AquaMarkApp() {
 
   const [calcInputs, setCalcInputs] = useState({
     ponds: 2, acresPerPond: 2.5, density: 40, survival: 85,
-    targetCount: 30, fcr: 1.4, marketRatePerKg: 395, feedCostPerKg: 88, powerProbioticCostPerAcre: 35000
+    targetCount: 30, fcr: 1.4, marketRatePerKg: 510, feedCostPerKg: 88, powerProbioticCostPerAcre: 35000
   });
   const [calcResult, setCalcResult] = useState({
     totalAcres: 5, totalSeedsNeeded: 809372, harvestKg: 22932, harvestTons: '22.93',
@@ -2054,7 +2107,8 @@ function AquaMarkApp() {
       gatePassBooking ||
       statusModalBooking ||
       crateQrBatch ||
-      transitPredictorBatch ||
+      googleMapsModalBatch ||
+      showMarketRatesModal ||
       videoRequestTargetBatch ||
       showSellerVideoModal ||
       showCompareModal ||
@@ -2080,7 +2134,8 @@ function AquaMarkApp() {
       if (gatePassBooking) return setGatePassBooking(null);
       if (statusModalBooking) return setStatusModalBooking(null);
       if (crateQrBatch) return setCrateQrBatch(null);
-      if (transitPredictorBatch) return setTransitPredictorBatch(null);
+      if (googleMapsModalBatch) return setGoogleMapsModalBatch(null);
+      if (showMarketRatesModal) return setShowMarketRatesModal(false);
       if (videoRequestTargetBatch) return setVideoRequestTargetBatch(null);
       if (showSellerVideoModal) return setShowSellerVideoModal(false);
       if (showCompareModal) return setShowCompareModal(false);
@@ -4143,7 +4198,7 @@ function AquaMarkApp() {
     const hTons = (hKg / 1000).toFixed(2);
     const tFeedKg = Math.round(hKg * (Number(calcInputs.fcr) || 1.4));
     const tFeedBags = Math.ceil(tFeedKg / 25);
-    const gRev = hKg * (Number(calcInputs.marketRatePerKg) || 395);
+    const gRev = hKg * (Number(calcInputs.marketRatePerKg) || Number(activeMarketZone?.rates?.[String(calcInputs.targetCount)] || activeMarketZone?.rates?.['30'] || 510));
     const seedCost = Math.round(tSeeds * 0.43);
     const feedCost = tFeedKg * (Number(calcInputs.feedCostPerKg) || 88);
     const overheadCost = Math.round(tAcres * (Number(calcInputs.powerProbioticCostPerAcre) || 35000));
@@ -6167,22 +6222,51 @@ function AquaMarkApp() {
             {/* GROUPED COMPACT MARKET RATES & AQUA ADVISORY BAR (ZERO CLUTTER ON MOBILE) */}
             <div className={`rounded-2xl border overflow-hidden ${cardBg}`}>
               <div className="bg-slate-900 text-white px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <span className="font-bold text-emerald-400 inline-flex items-center gap-1.5">
-                    <TrendingUp className="w-4 h-4 shrink-0" /> {L('AP Rates:', 'AP ధరలు:')}
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+                  <span className="inline-flex items-center gap-1.5 font-bold text-emerald-400">
+                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                    <TrendingUp className="w-3.5 h-3.5 shrink-0" />
                   </span>
-                  <span className="font-mono text-[11px]">30C <b className="text-emerald-300">₹395</b></span>
-                  <span className="font-mono text-[11px]">40C <b className="text-emerald-300">₹340</b></span>
-                  <span className="font-mono text-[11px]">50C <b className="text-emerald-300">₹305</b></span>
-                  <span className="font-mono text-[11px] hidden sm:inline">60C <b className="text-emerald-300">₹275</b></span>
+                  <select
+                    aria-label="Market Zone"
+                    value={selectedMarketZone}
+                    onChange={(e) => {
+                      const zId = e.target.value;
+                      setSelectedMarketZone(zId);
+                      const zRates = effectiveMarketZones[zId]?.rates;
+                      if (zRates) {
+                        const liveR = Number(zRates[String(calcInputs.targetCount)] || zRates['30']);
+                        if (liveR) setCalcInputs(prev => ({ ...prev, marketRatePerKg: liveR }));
+                      }
+                    }}
+                    className="bg-slate-800 border border-slate-600 text-white text-[11px] font-bold rounded-lg px-2 py-1 cursor-pointer"
+                  >
+                    {Object.values(effectiveMarketZones).map((z) => (
+                      <option key={z.id} value={z.id}>{z.name}</option>
+                    ))}
+                  </select>
+                  <span className="font-mono text-[11px]">30C <b className="text-emerald-300">₹{activeMarketZone?.rates?.['30'] ?? '—'}</b></span>
+                  <span className="font-mono text-[11px]">40C <b className="text-emerald-300">₹{activeMarketZone?.rates?.['40'] ?? '—'}</b></span>
+                  <span className="font-mono text-[11px]">50C <b className="text-emerald-300">₹{activeMarketZone?.rates?.['50'] ?? '—'}</b></span>
+                  <span className="font-mono text-[11px] hidden sm:inline">60C <b className="text-emerald-300">₹{activeMarketZone?.rates?.['60'] ?? '—'}</b></span>
+                  <span className="text-[10px] text-slate-400 hidden md:inline">({activeMarketUpdatedDate})</span>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setShowRatesAdvisory(prev => !prev)}
-                  className="bg-white/10 hover:bg-white/20 text-sky-300 text-[11px] font-bold px-2.5 py-1 rounded-lg inline-flex items-center gap-1 cursor-pointer shrink-0"
-                >
-                  <CloudSun className="w-3.5 h-3.5" /> {showRatesAdvisory ? L('Hide Tip', 'దాచు') : L('Aqua Tip', 'ఆక్వా టిప్')}
-                </button>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setShowMarketRatesModal(true)}
+                    className="bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/30 text-emerald-300 text-[11px] font-bold px-2.5 py-1 rounded-lg inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <BarChart3 className="w-3.5 h-3.5" /> {L('All Zones', 'అన్ని జోన్లు')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowRatesAdvisory(prev => !prev)}
+                    className="bg-white/10 hover:bg-white/20 text-sky-300 text-[11px] font-bold px-2.5 py-1 rounded-lg inline-flex items-center gap-1 cursor-pointer shrink-0"
+                  >
+                    <CloudSun className="w-3.5 h-3.5" /> {showRatesAdvisory ? L('Hide Tip', 'దాచు') : L('Aqua Tip', 'ఆక్వా టిప్')}
+                  </button>
+                </div>
               </div>
               {showRatesAdvisory && (() => {
                 const adv = currentAquaTip;
@@ -6340,7 +6424,7 @@ function AquaMarkApp() {
                       <div className="grid grid-cols-3 gap-2.5">
                         <div>
                           <label className="text-[10px] font-bold opacity-75 block mb-1">{L('Pond PPT', 'చెరువు PPT')}</label>
-                          <input type="number" min="0" max="45" value={matchmaker.pondPpt} onChange={(e) => setMatchmaker(prev => ({ ...prev, pondPpt: cleanNum(e.target.value), enabled: true }))} className={`w-full border rounded-xl px-2.5 py-1.5 text-xs font-bold select-text ${inputCls}`} />
+                          <input type="text" inputMode="numeric" maxLength={2} placeholder="PPT" value={matchmaker.pondPpt} onChange={(e) => setMatchmaker(prev => ({ ...prev, pondPpt: e.target.value.replace(/\D/g, '').replace(/^0+(?=\d)/, '').slice(0, 2), enabled: true }))} className={`w-full border rounded-xl px-2.5 py-1.5 text-xs font-bold select-text ${inputCls}`} />
                         </div>
                         <div>
                           <label className="text-[10px] font-bold opacity-75 block mb-1">{L('Acres', 'ఎకరాలు')}</label>
@@ -6453,11 +6537,11 @@ function AquaMarkApp() {
                                             </button>
                                             <button
                                               type="button"
-                                              onClick={(e) => { e.stopPropagation(); setTransitPredictorBatch(batch); }}
+                                              onClick={(e) => { e.stopPropagation(); setGoogleMapsModalBatch({ batch, mapsUrl, isUnlocked }); }}
                                               className={`p-1.5 rounded-lg border cursor-pointer ${subCardBg}`}
-                                              title="Transit Route & Oxygen Risk Predictor"
+                                              title={L('Open Google Maps Location', 'Google Maps లొకేషన్ చూడండి')}
                                             >
-                                              <Navigation className="w-3.5 h-3.5 text-indigo-500" />
+                                              <MapPin className="w-3.5 h-3.5 text-emerald-500" />
                                             </button>
                                             <button
                                               type="button"
@@ -6475,17 +6559,7 @@ function AquaMarkApp() {
                                           {isUnlocked ? (
                                             <div className="space-y-1">
                                               <p className="text-xs opacity-80 leading-relaxed">{batch.realAddress} • +91 {batch.realPhone}</p>
-                                              {mapsUrl && (
-                                                <a
-                                                  href={mapsUrl.startsWith('http') ? mapsUrl : `https://${mapsUrl}`}
-                                                  target="_blank"
-                                                  rel="noreferrer"
-                                                  onClick={(e) => e.stopPropagation()}
-                                                  className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-500 hover:underline"
-                                                >
-                                                  <MapPin className="w-3.5 h-3.5" /> {L('Open Google Maps Location', 'Google Maps లొకేషన్ చూడండి')} <ExternalLink className="w-3 h-3" />
-                                                </a>
-                                              )}
+
                                             </div>
                                           ) : (
                                             <p className="text-[11px] opacity-55">{t.unlockHint}</p>
@@ -7265,9 +7339,9 @@ function AquaMarkApp() {
                   <h4 className="text-xs font-extrabold uppercase text-teal-500">{L(`Count-Wise Profit Sensitivity Matrix (At ${calcInputs.survival}% Survival)`, `కౌంట్ వారీగా లాభాల అంచనా (${calcInputs.survival}% సర్వైవల్ వద్ద)`)}</h4>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
                     {[
-                      { count: 30, rate: 395 },
-                      { count: 40, rate: 340 },
-                      { count: 50, rate: 305 }
+                      { count: 30, rate: Number(activeMarketZone?.rates?.['30']) || 510 },
+                      { count: 40, rate: Number(activeMarketZone?.rates?.['40']) || 450 },
+                      { count: 50, rate: Number(activeMarketZone?.rates?.['50']) || 405 }
                     ].map(sc => {
                       const surv = Math.round(calcResult.totalSeedsNeeded * (calcInputs.survival / 100));
                       const kg = Math.round(surv / sc.count);
@@ -7313,7 +7387,7 @@ function AquaMarkApp() {
                     </div>
                     <div>
                       <label className="text-xs font-bold opacity-75 block mb-1">{L('Pond Salinity (PPT)', 'చెరువు ఉప్పదనం (PPT)')}</label>
-                      <input type="number" value={waterTest.salinity} onChange={(e) => setWaterTest({ ...waterTest, salinity: cleanNum(e.target.value) })} className={`w-full border rounded-xl px-3 py-2 text-sm font-bold select-text ${inputCls}`} />
+                      <input type="text" inputMode="numeric" maxLength={2} placeholder="PPT" value={waterTest.salinity} onChange={(e) => setWaterTest({ ...waterTest, salinity: e.target.value.replace(/\D/g, '').replace(/^0+(?=\d)/, '').slice(0, 2) })} className={`w-full border rounded-xl px-3 py-2 text-sm font-bold select-text ${inputCls}`} />
                     </div>
                   </div>
                   {(() => {
@@ -7344,11 +7418,11 @@ function AquaMarkApp() {
                     <div className="grid grid-cols-2 gap-3">
                       <div>
                         <label className="text-[11px] font-bold opacity-75 block mb-1">{L('Hatchery PPT', 'హేచరీ PPT')}</label>
-                        <input type="number" value={acclimCalc.hatcheryPpt} onChange={(e) => setAcclimCalc({ ...acclimCalc, hatcheryPpt: cleanNum(e.target.value) })} className={`w-full border rounded-xl px-3 py-2 text-xs font-bold select-text ${inputCls}`} />
+                        <input type="text" inputMode="numeric" maxLength={2} placeholder="PPT" value={acclimCalc.hatcheryPpt} onChange={(e) => setAcclimCalc({ ...acclimCalc, hatcheryPpt: e.target.value.replace(/\D/g, '').replace(/^0+(?=\d)/, '').slice(0, 2) })} className={`w-full border rounded-xl px-3 py-2 text-xs font-bold select-text ${inputCls}`} />
                       </div>
                       <div>
                         <label className="text-[11px] font-bold opacity-75 block mb-1">{L('Pond PPT', 'చెరువు PPT')}</label>
-                        <input type="number" value={acclimCalc.pondPpt} onChange={(e) => setAcclimCalc({ ...acclimCalc, pondPpt: cleanNum(e.target.value) })} className={`w-full border rounded-xl px-3 py-2 text-xs font-bold select-text ${inputCls}`} />
+                        <input type="text" inputMode="numeric" maxLength={2} placeholder="PPT" value={acclimCalc.pondPpt} onChange={(e) => setAcclimCalc({ ...acclimCalc, pondPpt: e.target.value.replace(/\D/g, '').replace(/^0+(?=\d)/, '').slice(0, 2) })} className={`w-full border rounded-xl px-3 py-2 text-xs font-bold select-text ${inputCls}`} />
                       </div>
                     </div>
                     <div className={`p-3 rounded-xl border text-xs ${subCardBg}`}>
@@ -9386,11 +9460,11 @@ Please advise immediate treatment protocol.`;
                                           <div className="flex items-center gap-1.5 shrink-0">
                                             <button
                                               type="button"
-                                              onClick={(e) => { e.stopPropagation(); setTransitPredictorBatch(batch); }}
+                                              onClick={(e) => { e.stopPropagation(); setGoogleMapsModalBatch({ batch, mapsUrl, isUnlocked }); }}
                                               className={`p-1.5 rounded-lg border cursor-pointer ${subCardBg}`}
-                                              title={L('Transit Route & Oxygen Risk Predictor', 'రవాణా & ఆక్సిజన్ రిస్క్ అంచనా')}
+                                              title={L('Open Google Maps Location', 'Google Maps లొకేషన్ చూడండి')}
                                             >
-                                              <Navigation className="w-3.5 h-3.5 text-indigo-500" />
+                                              <MapPin className="w-3.5 h-3.5 text-emerald-500" />
                                             </button>
                                             <button
                                               type="button"
@@ -9408,17 +9482,7 @@ Please advise immediate treatment protocol.`;
                                           {isUnlocked ? (
                                             <div className="space-y-1">
                                               <p className="text-xs opacity-80 leading-relaxed">{batch.realAddress} • +91 {batch.realPhone}</p>
-                                              {mapsUrl && (
-                                                <a
-                                                  href={mapsUrl.startsWith('http') ? mapsUrl : `https://${mapsUrl}`}
-                                                  target="_blank"
-                                                  rel="noreferrer"
-                                                  onClick={(e) => e.stopPropagation()}
-                                                  className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-500 hover:underline"
-                                                >
-                                                  <MapPin className="w-3.5 h-3.5" /> {L('Open Google Maps Location', 'Google Maps లొకేషన్ చూడండి')} <ExternalLink className="w-3 h-3" />
-                                                </a>
-                                              )}
+
                                             </div>
                                           ) : (
                                             <p className="text-[11px] opacity-55">{t.unlockHint}</p>
@@ -9923,39 +9987,136 @@ Please advise immediate treatment protocol.`;
       {/* =========================================================
           FEATURE 2: TRANSIT ROUTE & OXYGEN MORTALITY RISK PREDICTOR MODAL
          ========================================================= */}
-      {transitPredictorBatch && (
-        <div className="fixed inset-0 bg-slate-950/75 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className={`rounded-2xl max-w-md w-full p-6 shadow-2xl border space-y-4 ${cardBg}`}>
-            <div className="flex items-center justify-between border-b border-slate-300/30 pb-3">
-              <h3 className="font-extrabold text-base flex items-center gap-2">
-                <Navigation className="w-5 h-5 text-indigo-500" /> Hatchery-to-Pond Transit Predictor
-              </h3>
-              <button type="button" onClick={() => setTransitPredictorBatch(null)} className="opacity-60 hover:opacity-100 font-bold cursor-pointer">✕</button>
-            </div>
-            <div className="space-y-3 text-xs">
-              <div>
-                <label className="font-bold opacity-75 block mb-1">Road Distance from {transitPredictorBatch.zone} to Pond (km): <b>{transitDistanceKm} km</b></label>
-                <input
-                  type="range"
-                  min="20"
-                  max="600"
-                  step="10"
-                  value={transitDistanceKm}
-                  onChange={(e) => setTransitDistanceKm(Number(e.target.value))}
-                  className="w-full accent-teal-600 cursor-pointer"
-                />
+      {googleMapsModalBatch && (() => {
+        const { batch: gmBatch, mapsUrl: gmUrl, isUnlocked: gmUnlocked } = googleMapsModalBatch;
+        const resolvedUrl = gmUnlocked && gmUrl
+          ? (gmUrl.startsWith('http') ? gmUrl : `https://${gmUrl}`)
+          : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+            gmUnlocked && gmBatch.realAddress
+              ? `${gmBatch.realName || ''} ${gmBatch.realAddress}`
+              : `${gmBatch.zone || 'Andhra Pradesh'}, India`
+          )}`;
+        return (
+          <div onClick={() => setGoogleMapsModalBatch(null)} className="fixed inset-0 bg-slate-950/75 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+            <div onClick={(e) => e.stopPropagation()} className={`rounded-2xl max-w-sm w-full shadow-2xl border overflow-hidden ${cardBg}`}>
+              <div className="p-4 border-b border-slate-300/20 flex justify-between items-center gap-2">
+                <h3 className="font-extrabold text-sm flex items-center gap-2 truncate">
+                  <MapPin className="w-4 h-4 text-emerald-500 shrink-0" /> {L('Google Maps Location', 'Google Maps లొకేషన్')}
+                </h3>
+                <button type="button" onClick={() => setGoogleMapsModalBatch(null)} className="opacity-60 hover:opacity-100 font-bold cursor-pointer">✕</button>
               </div>
-              {(() => {
-                const hrs = (transitDistanceKm / 45).toFixed(1);
-                const risk = Number(hrs) <= 5 ? 'LOW (99% Survival)' : Number(hrs) <= 9 ? 'MODERATE (Use 2,000 PL/bag)' : 'HIGH (AC Oxygen Van Mandatory)';
-                return (
-                  <div className={`p-3.5 rounded-xl border space-y-1.5 ${subCardBg}`}>
-                    <div>Estimated Transit Duration: <b>{hrs} Hours</b></div>
-                    <div>Transit Stress Risk: <b className="text-teal-500">{risk}</b></div>
-                    <div>Recommended Dispatch Window: <b>04:00 AM – 06:30 AM (Cool Temp)</b></div>
+              <div className="p-4 space-y-3 text-xs">
+                <div className={`p-3 rounded-xl border space-y-1 ${subCardBg}`}>
+                  <div className="font-extrabold text-sm">{gmUnlocked ? gmBatch.realName : gmBatch.maskedCode}</div>
+                  <div className="text-[11px] opacity-75">{gmBatch.zone}</div>
+                  {gmUnlocked && gmBatch.realAddress ? (
+                    <div className="text-[11px] opacity-85 pt-1 leading-relaxed">{gmBatch.realAddress}</div>
+                  ) : (
+                    <div className="text-[11px] text-amber-500 font-semibold pt-1">
+                      {L('Exact hatchery pin unlocks after 5% advance booking. You can preview the zone on Google Maps now.', 'ఖచ్చితమైన హేచరీ పిన్ 5% అడ్వాన్స్ బుకింగ్ తర్వాత అన్‌లాక్ అవుతుంది. ప్రస్తుతం జోన్ లొకేషన్ చూడొచ్చు.')}
+                    </div>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  <a
+                    href={resolvedUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold py-2.5 px-3 rounded-xl inline-flex items-center justify-center gap-1.5 transition"
+                  >
+                    <Navigation className="w-3.5 h-3.5" /> {L('Open in Google Maps', 'Google Maps ఓపెన్ చేయండి')} <ExternalLink className="w-3 h-3" />
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => setGoogleMapsModalBatch(null)}
+                    className={`px-3 py-2.5 rounded-xl border font-bold cursor-pointer ${subCardBg}`}
+                  >
+                    {L('Close', 'మూసివేయి')}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {showMarketRatesModal && (
+        <div onClick={() => setShowMarketRatesModal(false)} className="fixed inset-0 bg-slate-950/80 backdrop-blur-xs z-50 flex items-center justify-center p-3 sm:p-5">
+          <div onClick={(e) => e.stopPropagation()} className={`rounded-2xl max-w-2xl w-full h-[82vh] sm:h-[600px] max-h-[88vh] shadow-2xl border flex flex-col overflow-hidden ${cardBg}`}>
+            <div className="px-5 py-4 border-b border-slate-300/20 flex items-center justify-between gap-2 shrink-0">
+              <div className="min-w-0">
+                <h3 className="font-extrabold text-sm sm:text-base flex items-center gap-2 truncate">
+                  <TrendingUp className="w-5 h-5 text-emerald-500 shrink-0" /> {L('Live Daily Vannamei Market Rates', 'రోజువారీ లైవ్ వనామీ మార్కెట్ ధరలు')}
+                </h3>
+                <p className="text-[11px] opacity-65 mt-0.5 truncate">
+                  {L('Updated:', 'అప్‌డేట్:')} <b>{activeMarketUpdatedDate}</b> • {activeMarketSource}
+                </p>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  disabled={isRefreshingRates}
+                  onClick={() => fetchLiveMarketRates(true)}
+                  className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer ${subCardBg}`}
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 text-teal-500 ${isRefreshingRates ? 'animate-spin' : ''}`} /> {L('Refresh', 'రిఫ్రెష్')}
+                </button>
+                <button type="button" onClick={() => setShowMarketRatesModal(false)} className="p-1 opacity-65 hover:opacity-100 font-bold text-lg cursor-pointer">✕</button>
+              </div>
+            </div>
+
+            <div className="px-4 py-2.5 border-b border-slate-300/20 flex flex-wrap gap-1.5 shrink-0">
+              {Object.values(effectiveMarketZones).map((z) => (
+                <button
+                  key={z.id}
+                  type="button"
+                  onClick={() => setSelectedMarketZone(z.id)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition ${selectedMarketZone === z.id ? 'bg-emerald-600 text-white' : `${subCardBg} opacity-80 hover:opacity-100`
+                    }`}
+                >
+                  {z.name}
+                </button>
+              ))}
+            </div>
+
+            <div key={selectedMarketZone} className="p-4 sm:p-5 overflow-y-auto flex-1 min-h-0 space-y-3 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <span className="font-extrabold text-sm text-teal-600">{activeMarketZone?.name}</span>
+                  <span className="text-[11px] opacity-65 ml-2">({activeMarketZone?.state})</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const liveR = Number(activeMarketZone?.rates?.[String(calcInputs.targetCount)] || activeMarketZone?.rates?.['30']);
+                    if (liveR) setCalcInputs(prev => ({ ...prev, marketRatePerKg: liveR }));
+                    setShowMarketRatesModal(false);
+                    setBuyerTab('calculator');
+                    showToast(L(`Applied ${activeMarketZone?.name} live rates to Profit Calculator!`, `${activeMarketZone?.name} లైవ్ ధరలు కాలిక్యులేటర్‌లో అప్లై అయ్యాయి!`));
+                  }}
+                  className="bg-teal-600 hover:bg-teal-700 text-white text-[11px] font-bold px-3 py-1.5 rounded-lg cursor-pointer"
+                >
+                  {L('Use in Calculator', 'కాలిక్యులేటర్‌లో వాడు')}
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                {['20', '30', '40', '50', '60', '70', '80', '90', '100'].map((cnt) => (
+                  <div key={cnt} className={`p-3 rounded-xl border flex items-center justify-between ${subCardBg}`}>
+                    <div>
+                      <span className="text-[10px] opacity-60 block">{L('Count', 'కౌంట్')}</span>
+                      <span className="font-extrabold text-sm">{cnt}C</span>
+                    </div>
+                    <div className="text-right">
+                      <span className="text-[10px] opacity-60 block">₹ / kg</span>
+                      <span className="font-black text-base text-emerald-500">₹{activeMarketZone?.rates?.[cnt] ?? '—'}</span>
+                    </div>
                   </div>
-                );
-              })()}
+                ))}
+              </div>
+              <p className="text-[11px] opacity-60 pt-1">
+                {L('Indicative daily farm-gate Vannamei rates updated automatically from live Indian aqua market feeds and Admin desk updates. Actual plant billing may vary ±₹5–₹10/kg by quality & harvest time.', 'ఇవి రోజువారీ సూచిక ఫార్మ్-గేట్ వనామీ ధరలు. నాణ్యత మరియు పంట సమయాన్ని బట్టి ±₹5–₹10/kg మారవచ్చు.')}
+              </p>
             </div>
           </div>
         </div>
@@ -10519,12 +10680,12 @@ Please advise immediate treatment protocol.`;
                   <div className="flex items-center gap-2">
                     <span className="text-[11px] opacity-75">{L('Your Pond PPT:', 'మీ చెరువు PPT:')}</span>
                     <input
-                      type="number"
-                      min="0"
-                      max="45"
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={2}
                       placeholder="PPT"
                       value={inspectPondPpt}
-                      onChange={(e) => setInspectPondPpt(cleanNum(e.target.value))}
+                      onChange={(e) => setInspectPondPpt(e.target.value.replace(/\D/g, '').replace(/^0+(?=\d)/, '').slice(0, 2))}
                       className={`w-16 border rounded-lg px-2 py-1 text-xs font-bold select-text ${inputCls}`}
                     />
                     <span className="text-[11px] font-bold text-teal-500">

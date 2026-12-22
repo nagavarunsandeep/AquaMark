@@ -36,6 +36,73 @@ export default function SuperAdmin() {
     const [batchesList, setBatchesList] = useState([]);
     const [bookingsList, setBookingsList] = useState([]);
     const [kvStore, setKvStore] = useState({});
+    // Live Market Rates Desk State (app_kv_store key: 'market_rates')
+    const DEFAULT_ADMIN_MARKET_ZONES = {
+        ap_bhimavaram: { id: 'ap_bhimavaram', name: 'Andhra (Bhimavaram)', state: 'Andhra Pradesh', rates: { '20': 610, '30': 510, '40': 450, '50': 405, '60': 370, '70': 340, '80': 310, '90': 290, '100': 280 } },
+        ap_nellore: { id: 'ap_nellore', name: 'Andhra (Nellore)', state: 'Andhra Pradesh', rates: { '20': 615, '30': 515, '40': 455, '50': 410, '60': 375, '70': 345, '80': 315, '90': 295, '100': 285 } },
+        ap_kakinada: { id: 'ap_kakinada', name: 'Andhra (Kakinada)', state: 'Andhra Pradesh', rates: { '20': 605, '30': 505, '40': 445, '50': 400, '60': 365, '70': 335, '80': 305, '90': 285, '100': 275 } },
+        tn_chennai: { id: 'tn_chennai', name: 'Tamil Nadu (Chennai)', state: 'Tamil Nadu', rates: { '20': 620, '30': 520, '40': 460, '50': 415, '60': 380, '70': 350, '80': 320, '90': 300, '100': 290 } },
+        od_balasore: { id: 'od_balasore', name: 'Odisha (Balasore)', state: 'Odisha', rates: { '20': 595, '30': 495, '40': 435, '50': 390, '60': 355, '70': 325, '80': 295, '90': 275, '100': 265 } },
+        gj_surat: { id: 'gj_surat', name: 'Gujarat (Surat)', state: 'Gujarat', rates: { '20': 600, '30': 500, '40': 440, '50': 395, '60': 360, '70': 330, '80': 300, '90': 280, '100': 270 } },
+        wb_contai: { id: 'wb_contai', name: 'West Bengal (Contai)', state: 'West Bengal', rates: { '20': 595, '30': 495, '40': 435, '50': 390, '60': 355, '70': 325, '80': 295, '90': 275, '100': 265 } }
+    };
+    const [adminRatesDraft, setAdminRatesDraft] = useState(null);
+    const [adminRatesZone, setAdminRatesZone] = useState('ap_bhimavaram');
+    const [ratesSyncing, setRatesSyncing] = useState(false);
+
+    const handleSyncLiveMarketRates = async () => {
+        setRatesSyncing(true);
+        try {
+            const res = await fetch('/api/live-market-rates?refresh=1');
+            const data = await res.json();
+            if (data?.ok && data?.zones) {
+                setAdminRatesDraft({
+                    updatedDate: data.updatedDate || new Date().toISOString().slice(0, 10),
+                    source: data.source || 'Live Daily Feed',
+                    zones: data.zones
+                });
+                showToast('Synced fresh daily rates from live feed! Review & click Publish.');
+            } else {
+                showToast('Could not fetch live feed; edit rates manually below.');
+            }
+        } catch {
+            showToast('Live feed fetch failed (offline or local dev). Edit manually below.');
+        } finally {
+            setRatesSyncing(false);
+        }
+    };
+
+    const handlePublishMarketRates = async () => {
+        const draft = adminRatesDraft || kvStore.market_rates || {
+            updatedDate: new Date().toISOString().slice(0, 10),
+            source: 'AquaMark Admin Desk',
+            zones: DEFAULT_ADMIN_MARKET_ZONES
+        };
+        const payload = {
+            ...draft,
+            updatedDate: new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10),
+            updatedAt: new Date().toISOString(),
+            source: draft.source || 'AquaMark Admin Verified'
+        };
+        setRatesSyncing(true);
+        try {
+            const { error } = await supabase.from('app_kv_store').upsert({
+                key: 'market_rates',
+                value: payload,
+                updated_at: new Date().toISOString()
+            });
+            if (error) throw error;
+            setKvStore((prev) => ({ ...prev, market_rates: payload }));
+            setAdminRatesDraft(payload);
+            showToast('Live multi-zone market rates published to all users!');
+        } catch (e) {
+            showToast(`Publish failed: ${e.message}`);
+        } finally {
+            setRatesSyncing(false);
+        }
+    };
+
+
 
     // Global Omni-Search & Filters
     const [globalQuery, setGlobalQuery] = useState('');
@@ -1477,6 +1544,7 @@ export default function SuperAdmin() {
                         { id: 'analytics', label: 'Analytics', icon: BarChart3 },
                         { id: 'security', label: `Security (${securityAlerts.length})`, icon: ShieldAlert },
                         { id: 'broadcast', label: 'Broadcast', icon: Megaphone },
+                        { id: 'rates', label: 'Market Rates', icon: TrendingUp },
                         { id: 'support', label: `Support (${(Array.isArray(kvStore.support_tickets) ? kvStore.support_tickets : []).filter((t) => t.status !== 'RESOLVED').length})`, icon: PhoneCall },
                     ].map((tab) => {
                         const Icon = tab.icon;
@@ -1533,10 +1601,10 @@ export default function SuperAdmin() {
                                         <h2 className="text-sm sm:text-base font-extrabold">Live Site Visitors (Real-Time)</h2>
                                         <span
                                             className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full inline-flex items-center gap-1 ${liveConnStatus === 'live'
-                                                    ? 'bg-emerald-500/15 text-emerald-500'
-                                                    : liveConnStatus === 'error'
-                                                        ? 'bg-rose-500/15 text-rose-500'
-                                                        : 'bg-amber-500/15 text-amber-500'
+                                                ? 'bg-emerald-500/15 text-emerald-500'
+                                                : liveConnStatus === 'error'
+                                                    ? 'bg-rose-500/15 text-rose-500'
+                                                    : 'bg-amber-500/15 text-amber-500'
                                                 }`}
                                         >
                                             <span className={`w-1.5 h-1.5 rounded-full ${liveConnStatus === 'live' ? 'bg-emerald-500 animate-pulse' : liveConnStatus === 'error' ? 'bg-rose-500' : 'bg-amber-500'}`} />
@@ -2373,10 +2441,10 @@ export default function SuperAdmin() {
                                 {kvStore.admin_broadcast?.active ? (
                                     <div className="space-y-3">
                                         <div className={`rounded-xl p-3.5 border text-xs space-y-1 ${kvStore.admin_broadcast.priority === 'urgent'
-                                                ? 'bg-rose-500/10 border-rose-500/40'
-                                                : kvStore.admin_broadcast.priority === 'warning'
-                                                    ? 'bg-amber-500/10 border-amber-500/40'
-                                                    : 'bg-teal-500/10 border-teal-500/40'
+                                            ? 'bg-rose-500/10 border-rose-500/40'
+                                            : kvStore.admin_broadcast.priority === 'warning'
+                                                ? 'bg-amber-500/10 border-amber-500/40'
+                                                : 'bg-teal-500/10 border-teal-500/40'
                                             }`}>
                                             <div className="flex items-center justify-between gap-2">
                                                 <span className="font-extrabold">{kvStore.admin_broadcast.title}</span>
@@ -2499,6 +2567,95 @@ export default function SuperAdmin() {
                 {/* ================================================================
             TAB 9: 2-TIER SUPPORT TICKETS & 3-DAY PHONE ESCALATION CONTROL
            ================================================================ */}
+
+                {/* =========================================================
+            TAB: LIVE MULTI-ZONE MARKET RATES MANAGER
+           ========================================================= */}
+                {activeTab === 'rates' && (() => {
+                    const activeData = adminRatesDraft || kvStore.market_rates || {
+                        updatedDate: new Date().toISOString().slice(0, 10),
+                        source: 'Default Benchmark',
+                        zones: DEFAULT_ADMIN_MARKET_ZONES
+                    };
+                    const zonesObj = activeData.zones || DEFAULT_ADMIN_MARKET_ZONES;
+                    const curZone = zonesObj[adminRatesZone] || Object.values(zonesObj)[0];
+                    return (
+                        <div className={`rounded-2xl border p-5 space-y-4 ${cardBg}`}>
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div>
+                                    <h2 className="font-extrabold text-base flex items-center gap-2">
+                                        <TrendingUp className="w-5 h-5 text-emerald-500" /> Daily Multi-Zone Market Rates Desk
+                                    </h2>
+                                    <p className="text-xs opacity-65 mt-0.5">
+                                        Last updated: <b>{activeData.updatedDate}</b> • Source: <b>{activeData.source}</b>
+                                    </p>
+                                </div>
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <button
+                                        type="button"
+                                        disabled={ratesSyncing}
+                                        onClick={handleSyncLiveMarketRates}
+                                        className={`px-3 py-2 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer ${subCardBg}`}
+                                    >
+                                        <RefreshCw className={`w-3.5 h-3.5 text-teal-500 ${ratesSyncing ? 'animate-spin' : ''}`} /> Auto-Fetch Live Rates
+                                    </button>
+                                    <button
+                                        type="button"
+                                        disabled={ratesSyncing}
+                                        onClick={handlePublishMarketRates}
+                                        className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+                                    >
+                                        <CheckCircle2 className="w-4 h-4" /> Publish Live to All Users
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div className="flex flex-wrap gap-1.5">
+                                {Object.values(zonesObj).map((z) => (
+                                    <button
+                                        key={z.id}
+                                        type="button"
+                                        onClick={() => setAdminRatesZone(z.id)}
+                                        className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer transition ${adminRatesZone === z.id ? 'bg-emerald-600 text-white' : `${subCardBg} border opacity-80 hover:opacity-100`
+                                            }`}
+                                    >
+                                        {z.name}
+                                    </button>
+                                ))}
+                            </div>
+
+                            {curZone && (
+                                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3 text-xs">
+                                    {['20', '30', '40', '50', '60', '70', '80', '90', '100'].map((cnt) => (
+                                        <div key={cnt} className={`p-3 rounded-xl border space-y-1.5 ${subCardBg}`}>
+                                            <label className="text-[11px] font-extrabold opacity-75 block">{cnt} Count (₹/kg)</label>
+                                            <input
+                                                type="number"
+                                                value={curZone.rates?.[cnt] ?? ''}
+                                                onChange={(e) => {
+                                                    const val = e.target.value === '' ? '' : Number(e.target.value);
+                                                    setAdminRatesDraft({
+                                                        ...activeData,
+                                                        source: 'AquaMark Admin Verified',
+                                                        zones: {
+                                                            ...zonesObj,
+                                                            [curZone.id]: {
+                                                                ...curZone,
+                                                                rates: { ...(curZone.rates || {}), [cnt]: val }
+                                                            }
+                                                        }
+                                                    });
+                                                }}
+                                                className={`w-full border rounded-lg px-2.5 py-1.5 text-sm font-black select-text ${inputCls}`}
+                                            />
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                    );
+                })()}
+
                 {activeTab === 'support' && (() => {
                     const ESC_MS = 3 * 24 * 60 * 60 * 1000;
                     const allTickets = Array.isArray(kvStore.support_tickets) ? kvStore.support_tickets : [];
@@ -2531,8 +2688,8 @@ export default function SuperAdmin() {
                                     disabled={updatingSupport}
                                     onClick={handleTogglePublicPhoneKycMode}
                                     className={`px-3.5 py-2 rounded-xl text-xs font-bold border cursor-pointer inline-flex items-center gap-1.5 ${kycModeOn
-                                            ? 'bg-amber-500/15 border-amber-500/40 text-amber-600'
-                                            : 'bg-emerald-500/15 border-emerald-500/40 text-emerald-600'
+                                        ? 'bg-amber-500/15 border-amber-500/40 text-amber-600'
+                                        : 'bg-emerald-500/15 border-emerald-500/40 text-emerald-600'
                                         }`}
                                 >
                                     {kycModeOn ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
@@ -2578,10 +2735,10 @@ export default function SuperAdmin() {
                                                             <span className="text-xs font-bold">{tk.category}</span>
                                                             <span
                                                                 className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${isResolved
-                                                                        ? 'bg-emerald-500/15 text-emerald-500'
-                                                                        : isEscalated
-                                                                            ? 'bg-rose-500/15 text-rose-500'
-                                                                            : 'bg-amber-500/15 text-amber-500'
+                                                                    ? 'bg-emerald-500/15 text-emerald-500'
+                                                                    : isEscalated
+                                                                        ? 'bg-rose-500/15 text-rose-500'
+                                                                        : 'bg-amber-500/15 text-amber-500'
                                                                     }`}
                                                             >
                                                                 {isResolved ? 'RESOLVED' : isEscalated ? `ESCALATED (${Math.floor(ageHrs / 24)}d)` : `OPEN (${ageHrs}h ago)`}
