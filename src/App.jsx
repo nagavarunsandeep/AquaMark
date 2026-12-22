@@ -5378,10 +5378,10 @@ function AquaMarkApp() {
                                   <div className="flex items-center gap-1.5">
                                     <span
                                       className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${isResolved
-                                        ? 'bg-emerald-500/15 text-emerald-600'
-                                        : phoneUnlocked
-                                          ? 'bg-rose-500/15 text-rose-600'
-                                          : 'bg-amber-500/15 text-amber-600'
+                                          ? 'bg-emerald-500/15 text-emerald-600'
+                                          : phoneUnlocked
+                                            ? 'bg-rose-500/15 text-rose-600'
+                                            : 'bg-amber-500/15 text-amber-600'
                                         }`}
                                     >
                                       {isResolved ? 'RESOLVED' : phoneUnlocked ? 'ESCALATED • PHONE UNLOCKED' : 'OPEN • EMAIL SUPPORT'}
@@ -6834,8 +6834,8 @@ function AquaMarkApp() {
                             type="button"
                             onClick={() => setBookingStatusFilter(tab.id)}
                             className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition cursor-pointer ${bookingStatusFilter === tab.id
-                              ? 'bg-teal-600 text-white border-teal-600'
-                              : `${subCardBg} opacity-80 hover:opacity-100`
+                                ? 'bg-teal-600 text-white border-teal-600'
+                                : `${subCardBg} opacity-80 hover:opacity-100`
                               }`}
                           >
                             {tab.label} ({tab.count})
@@ -8230,8 +8230,8 @@ Please advise immediate treatment protocol.`;
                                   type="button"
                                   onClick={() => setSellerBatchFilter(st.id)}
                                   className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition cursor-pointer ${sellerBatchFilter === st.id
-                                    ? 'bg-teal-600 text-white border-teal-600'
-                                    : `${subCardBg} opacity-80 hover:opacity-100`
+                                      ? 'bg-teal-600 text-white border-teal-600'
+                                      : `${subCardBg} opacity-80 hover:opacity-100`
                                     }`}
                                 >
                                   {st.label} ({st.cnt})
@@ -10456,8 +10456,8 @@ Please advise immediate treatment protocol.`;
                     type="button"
                     onClick={() => setVideoReqFilter(tab.id)}
                     className={`px-3 py-1 rounded-full text-[11px] font-bold border transition cursor-pointer ${videoReqFilter === tab.id
-                      ? 'bg-teal-600 text-white border-teal-600'
-                      : `${subCardBg} opacity-80 hover:opacity-100`
+                        ? 'bg-teal-600 text-white border-teal-600'
+                        : `${subCardBg} opacity-80 hover:opacity-100`
                       }`}
                   >
                     {tab.label} ({tab.cnt})
@@ -10507,8 +10507,8 @@ Please advise immediate treatment protocol.`;
                             type="button"
                             onClick={() => handleToggleVideoRequestStatus(req.id)}
                             className={`flex-1 sm:flex-none justify-center font-bold text-[11px] sm:text-xs px-3 py-2 rounded-xl border inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${isDone
-                              ? 'border-amber-500/40 bg-amber-500/10 text-amber-500 hover:bg-amber-500/20'
-                              : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-500 hover:bg-emerald-500/20'
+                                ? 'border-amber-500/40 bg-amber-500/10 text-amber-500 hover:bg-amber-500/20'
+                                : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-500 hover:bg-emerald-500/20'
                               }`}
                           >
                             <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
@@ -11380,36 +11380,29 @@ Please advise immediate treatment protocol.`;
         });
         return (
           <div className="fixed inset-0 bg-slate-950/75 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-            <div className={`rounded-2xl max-w-lg w-full p-6 shadow-2xl border space-y-4 max-h-[88vh] flex flex-col ${cardBg}`}>
-              <div className="flex items-center justify-between border-b border-slate-300/30 pb-3 shrink-0">
-                <div className="flex items-center gap-2">
-                  <Bell className="w-5 h-5 text-teal-600" />
-                  <div>
-                    <h3 className="font-extrabold text-base">{L('Notifications & Live Updates', 'నోటిఫికేషన్లు & లైవ్ అప్‌డేట్స్')}</h3>
-                    <p className="text-[11px] opacity-60">{L('Click any notification to view full details', 'పూర్తి వివరాల కోసం ఏదైనా నోటిఫికేషన్‌పై క్లిక్ చేయండి')}</p>
+            <div className={`rounded-2xl max-w-lg w-full p-4 sm:p-6 shadow-2xl border space-y-3.5 max-h-[88vh] flex flex-col ${cardBg}`}>
+              <div className="border-b border-slate-300/30 pb-3 space-y-3 shrink-0">
+                {/* ROW 1: Single-line Title + Isolated Top-Right Close Button (Zero Mistouch) */}
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Bell className="w-4 h-4 sm:w-5 sm:h-5 text-teal-500 shrink-0" />
+                    <h3 className="font-extrabold text-sm sm:text-base whitespace-nowrap truncate">
+                      {L('Notifications & Live Updates', 'నోటిఫికేషన్లు & లైవ్ అప్‌డేట్స్')}
+                    </h3>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowNotifPanel(false)}
+                    aria-label="Close notifications"
+                    className={`w-8 h-8 rounded-xl border inline-flex items-center justify-center opacity-75 hover:opacity-100 font-bold text-sm cursor-pointer shrink-0 ${subCardBg}`}
+                  >
+                    ✕
+                  </button>
                 </div>
-                <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
-                  {myNotifs.some(n => !n.read) && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const next = notifications.map(n => {
-                          const nPhone = String(n.targetPhone || '').split('_')[0].replace(/\D/g, '').slice(-10);
-                          const roleMatch = !n.targetRole || n.targetRole === 'ALL' || n.targetRole === currentUser?.role;
-                          return (nPhone === myCleanPhone || n.targetPhone === 'ALL') && roleMatch
-                            ? { ...n, read: true }
-                            : n;
-                        });
-                        setNotifications(next);
-                        saveKvToSupabase('notifications', next);
-                      }}
-                      className="text-[11px] font-bold text-teal-600 hover:underline cursor-pointer whitespace-nowrap"
-                    >
-                      {L('Mark all read', 'అన్నీ చదివినట్లు')}
-                    </button>
-                  )}
-                  {myNotifs.length > 0 && (
+
+                {/* ROW 2: Left = Clear All Button | Right = Mark All Read Button */}
+                {myNotifs.length > 0 && (
+                  <div className="flex items-center justify-between gap-2">
                     <button
                       type="button"
                       onClick={() => {
@@ -11419,13 +11412,31 @@ Please advise immediate treatment protocol.`;
                         saveKvToSupabase('notifications', next);
                         showToast(L('All notifications deleted.', 'అన్ని నోటిఫికేషన్లు తొలగించబడ్డాయి.'));
                       }}
-                      className="text-[11px] font-bold text-rose-500 hover:underline cursor-pointer whitespace-nowrap"
+                      className="bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 text-rose-500 text-xs font-bold px-3 py-1.5 rounded-xl inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition"
                     >
-                      {L('Clear All', 'అన్నీ డిలీట్')}
+                      <Trash2 className="w-3.5 h-3.5 shrink-0" /> {L('Clear All', 'అన్నీ డిలీట్')}
                     </button>
-                  )}
-                  <button type="button" onClick={() => setShowNotifPanel(false)} className="opacity-60 hover:opacity-100 font-bold text-lg cursor-pointer">✕</button>
-                </div>
+                    {myNotifs.some(n => !n.read) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = notifications.map(n => {
+                            const nPhone = String(n.targetPhone || '').split('_')[0].replace(/\D/g, '').slice(-10);
+                            const roleMatch = !n.targetRole || n.targetRole === 'ALL' || n.targetRole === currentUser?.role;
+                            return (nPhone === myCleanPhone || n.targetPhone === 'ALL') && roleMatch
+                              ? { ...n, read: true }
+                              : n;
+                          });
+                          setNotifications(next);
+                          saveKvToSupabase('notifications', next);
+                        }}
+                        className="ml-auto bg-teal-500/15 hover:bg-teal-500/25 border border-teal-500/35 text-teal-500 text-xs font-bold px-3 py-1.5 rounded-xl inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition"
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" /> {L('Mark all read', 'అన్నీ చదివినట్లు')}
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
 
               <div className="overflow-y-auto space-y-2.5 pr-1 flex-1">
