@@ -6221,51 +6221,103 @@ function AquaMarkApp() {
           <>
             {/* GROUPED COMPACT MARKET RATES & AQUA ADVISORY BAR (ZERO CLUTTER ON MOBILE) */}
             <div className={`rounded-2xl border overflow-hidden ${cardBg}`}>
-              <div className="bg-slate-900 text-white px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
-                  <span className="inline-flex items-center gap-1.5 font-bold text-emerald-400">
-                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                    <TrendingUp className="w-3.5 h-3.5 shrink-0" />
-                  </span>
-                  <select
-                    aria-label="Market Zone"
-                    value={selectedMarketZone}
-                    onChange={(e) => {
-                      const zId = e.target.value;
-                      setSelectedMarketZone(zId);
-                      const zRates = effectiveMarketZones[zId]?.rates;
-                      if (zRates) {
-                        const liveR = Number(zRates[String(calcInputs.targetCount)] || zRates['30']);
-                        if (liveR) setCalcInputs(prev => ({ ...prev, marketRatePerKg: liveR }));
-                      }
-                    }}
-                    className="bg-slate-800 border border-slate-600 text-white text-[11px] font-bold rounded-lg px-2 py-1 cursor-pointer"
-                  >
-                    {Object.values(effectiveMarketZones).map((z) => (
-                      <option key={z.id} value={z.id}>{z.name}</option>
-                    ))}
-                  </select>
-                  <span className="font-mono text-[11px]">30C <b className="text-emerald-300">₹{activeMarketZone?.rates?.['30'] ?? '—'}</b></span>
-                  <span className="font-mono text-[11px]">40C <b className="text-emerald-300">₹{activeMarketZone?.rates?.['40'] ?? '—'}</b></span>
-                  <span className="font-mono text-[11px]">50C <b className="text-emerald-300">₹{activeMarketZone?.rates?.['50'] ?? '—'}</b></span>
-                  <span className="font-mono text-[11px] hidden sm:inline">60C <b className="text-emerald-300">₹{activeMarketZone?.rates?.['60'] ?? '—'}</b></span>
-                  <span className="text-[10px] text-slate-400 hidden md:inline">({activeMarketUpdatedDate})</span>
+              <div className="bg-slate-900 text-white px-3 sm:px-3.5 py-2.5 text-xs">
+                {/* MOBILE LAYOUT (< md): Row 1 = Zone + All Zones + Aqua Tip | Row 2 = All Counts on 1 Neat Line */}
+                <div className="flex flex-col gap-2 md:hidden">
+                  <div className="flex items-center justify-between gap-1.5">
+                    <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                      <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+                      <select
+                        aria-label="Market Zone Mobile"
+                        value={selectedMarketZone}
+                        onChange={(e) => {
+                          const zId = e.target.value;
+                          setSelectedMarketZone(zId);
+                          const zRates = effectiveMarketZones[zId]?.rates;
+                          if (zRates) {
+                            const liveR = Number(zRates[String(calcInputs.targetCount)] || zRates['30']);
+                            if (liveR) setCalcInputs(prev => ({ ...prev, marketRatePerKg: liveR }));
+                          }
+                        }}
+                        className="bg-slate-800 border border-slate-600 text-white text-[11px] font-bold rounded-lg px-2 py-1 cursor-pointer min-w-0 flex-1 truncate"
+                      >
+                        {Object.values(effectiveMarketZones).map((z) => (
+                          <option key={z.id} value={z.id}>{z.name}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setShowMarketRatesModal(true)}
+                        className="bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/30 text-emerald-300 text-[10px] font-bold px-2 py-1 rounded-lg inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                      >
+                        <BarChart3 className="w-3 h-3 shrink-0" /> {L('All Zones', 'అన్ని జోన్లు')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShowRatesAdvisory(prev => !prev)}
+                        className="bg-white/10 hover:bg-white/20 text-sky-300 text-[10px] font-bold px-2 py-1 rounded-lg inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                      >
+                        <CloudSun className="w-3 h-3 shrink-0" /> {showRatesAdvisory ? L('Hide', 'దాచు') : L('Tip', 'టిప్')}
+                      </button>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-4 gap-1 pt-1.5 border-t border-white/10 font-mono text-[11px] text-center whitespace-nowrap">
+                    <span>30C <b className="text-emerald-300">₹{activeMarketZone?.rates?.['30'] ?? '—'}</b></span>
+                    <span>40C <b className="text-emerald-300">₹{activeMarketZone?.rates?.['40'] ?? '—'}</b></span>
+                    <span>50C <b className="text-emerald-300">₹{activeMarketZone?.rates?.['50'] ?? '—'}</b></span>
+                    <span>60C <b className="text-emerald-300">₹{activeMarketZone?.rates?.['60'] ?? '—'}</b></span>
+                  </div>
                 </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setShowMarketRatesModal(true)}
-                    className="bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/30 text-emerald-300 text-[11px] font-bold px-2.5 py-1 rounded-lg inline-flex items-center gap-1 cursor-pointer"
-                  >
-                    <BarChart3 className="w-3.5 h-3.5" /> {L('All Zones', 'అన్ని జోన్లు')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowRatesAdvisory(prev => !prev)}
-                    className="bg-white/10 hover:bg-white/20 text-sky-300 text-[11px] font-bold px-2.5 py-1 rounded-lg inline-flex items-center gap-1 cursor-pointer shrink-0"
-                  >
-                    <CloudSun className="w-3.5 h-3.5" /> {showRatesAdvisory ? L('Hide Tip', 'దాచు') : L('Aqua Tip', 'ఆక్వా టిప్')}
-                  </button>
+
+                {/* DESKTOP / LAPTOP LAYOUT (md+): Exact Single-Row Sleek Bar */}
+                <div className="hidden md:flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                    <span className="inline-flex items-center gap-1.5 font-bold text-emerald-400">
+                      <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                      <TrendingUp className="w-3.5 h-3.5 shrink-0" />
+                    </span>
+                    <select
+                      aria-label="Market Zone"
+                      value={selectedMarketZone}
+                      onChange={(e) => {
+                        const zId = e.target.value;
+                        setSelectedMarketZone(zId);
+                        const zRates = effectiveMarketZones[zId]?.rates;
+                        if (zRates) {
+                          const liveR = Number(zRates[String(calcInputs.targetCount)] || zRates['30']);
+                          if (liveR) setCalcInputs(prev => ({ ...prev, marketRatePerKg: liveR }));
+                        }
+                      }}
+                      className="bg-slate-800 border border-slate-600 text-white text-[11px] font-bold rounded-lg px-2 py-1 cursor-pointer"
+                    >
+                      {Object.values(effectiveMarketZones).map((z) => (
+                        <option key={z.id} value={z.id}>{z.name}</option>
+                      ))}
+                    </select>
+                    <span className="font-mono text-[11px]">30C <b className="text-emerald-300">₹{activeMarketZone?.rates?.['30'] ?? '—'}</b></span>
+                    <span className="font-mono text-[11px]">40C <b className="text-emerald-300">₹{activeMarketZone?.rates?.['40'] ?? '—'}</b></span>
+                    <span className="font-mono text-[11px]">50C <b className="text-emerald-300">₹{activeMarketZone?.rates?.['50'] ?? '—'}</b></span>
+                    <span className="font-mono text-[11px]">60C <b className="text-emerald-300">₹{activeMarketZone?.rates?.['60'] ?? '—'}</b></span>
+                    <span className="text-[10px] text-slate-400">({activeMarketUpdatedDate})</span>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setShowMarketRatesModal(true)}
+                      className="bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/30 text-emerald-300 text-[11px] font-bold px-2.5 py-1 rounded-lg inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <BarChart3 className="w-3.5 h-3.5" /> {L('All Zones', 'అన్ని జోన్లు')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowRatesAdvisory(prev => !prev)}
+                      className="bg-white/10 hover:bg-white/20 text-sky-300 text-[11px] font-bold px-2.5 py-1 rounded-lg inline-flex items-center gap-1 cursor-pointer shrink-0"
+                    >
+                      <CloudSun className="w-3.5 h-3.5" /> {showRatesAdvisory ? L('Hide Tip', 'దాచు') : L('Aqua Tip', 'ఆక్వా టిప్')}
+                    </button>
+                  </div>
                 </div>
               </div>
               {showRatesAdvisory && (() => {
@@ -7274,7 +7326,11 @@ function AquaMarkApp() {
                   </div>
                   <div>
                     <label className="text-xs font-bold opacity-75 block mb-1">{L('Target Count (/kg)', 'లక్ష్య కౌంట్ (/kg)')}</label>
-                    <select value={calcInputs.targetCount} onChange={(e) => setCalcInputs({ ...calcInputs, targetCount: Number(e.target.value) })} className={`w-full border rounded-xl px-3 py-2 text-sm font-bold ${inputCls}`}>
+                    <select value={calcInputs.targetCount} onChange={(e) => {
+                      const nextCnt = Number(e.target.value);
+                      const liveRateForCnt = Number(activeMarketZone?.rates?.[String(nextCnt)]);
+                      setCalcInputs(prev => ({ ...prev, targetCount: nextCnt, ...(liveRateForCnt ? { marketRatePerKg: liveRateForCnt } : {}) }));
+                    }} className={`w-full border rounded-xl px-3 py-2 text-sm font-bold ${inputCls}`}>
                       <option value={25}>25 Count</option>
                       <option value={30}>30 Count</option>
                       <option value={40}>40 Count</option>
