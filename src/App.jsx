@@ -1595,6 +1595,7 @@ function AquaMarkApp() {
   const [expandedBuyerBookingIds, setExpandedBuyerBookingIds] = useState({});
   const [showBrokerBookings, setShowBrokerBookings] = useState(false);
   const [showBrokerHatcheries, setShowBrokerHatcheries] = useState(false);
+  const [showBrokerFarmerLock, setShowBrokerFarmerLock] = useState(false);
   const [payRemainingError, setPayRemainingError] = useState('');
   const lastBackPressRef = useRef(0);
   const navStateRef = useRef({});
@@ -1838,6 +1839,31 @@ function AquaMarkApp() {
 
   const [inspectedBatch, setInspectedBatch] = useState(null);
   const [inspectedBuyerBooking, setInspectedBuyerBooking] = useState(null);
+  const [cancelConfirmBooking, setCancelConfirmBooking] = useState(null);
+  const [cancelConfirmChecked, setCancelConfirmChecked] = useState(false);
+  const [cancelCountdown, setCancelCountdown] = useState(0);
+  const [isCancellingBooking, setIsCancellingBooking] = useState(false);
+
+  useEffect(() => {
+    if (!cancelConfirmBooking) {
+      setCancelConfirmChecked(false);
+      setCancelCountdown(0);
+      setIsCancellingBooking(false);
+      return;
+    }
+    setCancelConfirmChecked(false);
+    setCancelCountdown(3);
+    const timer = setInterval(() => {
+      setCancelCountdown(prev => {
+        if (prev <= 1) {
+          clearInterval(timer);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [cancelConfirmBooking]);
   const [inspectedSellerOrder, setInspectedSellerOrder] = useState(null);
   const [selectedBrokerTx, setSelectedBrokerTx] = useState(null);
 
@@ -2097,9 +2123,11 @@ function AquaMarkApp() {
     isEditingSellerProfile,
     showBrokerBookings,
     showBrokerHatcheries,
+    showBrokerFarmerLock,
     showBrokerMarginCalc,
     isEditingBrokerBank,
     hasOpenModal: Boolean(
+      cancelConfirmBooking ||
       fullScreenMedia ||
       showNotifPanel ||
       selectedBatch ||
@@ -2126,6 +2154,7 @@ function AquaMarkApp() {
       showSellerScanQrModal
     ),
     closeTopModal: () => {
+      if (cancelConfirmBooking) return setCancelConfirmBooking(null);
       if (fullScreenMedia) return setFullScreenMedia(null);
       if (razorpayModal) return setRazorpayModal(null);
       if (showNotifPanel) return setShowNotifPanel(false);
@@ -2184,9 +2213,10 @@ function AquaMarkApp() {
         try { window.history.pushState({ aqmGuard: true }, '', window.location.href); } catch { /* ignore */ }
         return;
       }
-      if (s.currentUser?.role === 'mediator' && (s.showBrokerBookings || s.showBrokerHatcheries || s.showBrokerMarginCalc || s.isEditingBrokerBank)) {
+      if (s.currentUser?.role === 'mediator' && (s.showBrokerBookings || s.showBrokerHatcheries || s.showBrokerFarmerLock || s.showBrokerMarginCalc || s.isEditingBrokerBank)) {
         setShowBrokerBookings(false);
         setShowBrokerHatcheries(false);
+        setShowBrokerFarmerLock(false);
         setShowBrokerMarginCalc(false);
         setIsEditingBrokerBank(false);
         try { window.history.pushState({ aqmGuard: true }, '', window.location.href); } catch { /* ignore */ }
@@ -5378,10 +5408,10 @@ function AquaMarkApp() {
                                   <div className="flex items-center gap-1.5">
                                     <span
                                       className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${isResolved
-                                          ? 'bg-emerald-500/15 text-emerald-600'
-                                          : phoneUnlocked
-                                            ? 'bg-rose-500/15 text-rose-600'
-                                            : 'bg-amber-500/15 text-amber-600'
+                                        ? 'bg-emerald-500/15 text-emerald-600'
+                                        : phoneUnlocked
+                                          ? 'bg-rose-500/15 text-rose-600'
+                                          : 'bg-amber-500/15 text-amber-600'
                                         }`}
                                     >
                                       {isResolved ? 'RESOLVED' : phoneUnlocked ? 'ESCALATED • PHONE UNLOCKED' : 'OPEN • EMAIL SUPPORT'}
@@ -6501,7 +6531,7 @@ function AquaMarkApp() {
                       </span>
                     </button>
                     {showBuyerHatcheries && (
-                      <div className="p-3 sm:p-4 border-t border-slate-300/20 max-h-[72vh] overflow-y-auto space-y-3">
+                      <div className="p-3 sm:p-4 border-t border-slate-300/20 max-h-[56vh] sm:max-h-[62vh] overflow-y-auto overscroll-contain space-y-3">
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                           {filteredAndSortedBatches.map((batch) => {
                             const isCardExpanded = Boolean(expandedBatchIds[`buyer_${batch.id}`]);
@@ -6834,8 +6864,8 @@ function AquaMarkApp() {
                             type="button"
                             onClick={() => setBookingStatusFilter(tab.id)}
                             className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition cursor-pointer ${bookingStatusFilter === tab.id
-                                ? 'bg-teal-600 text-white border-teal-600'
-                                : `${subCardBg} opacity-80 hover:opacity-100`
+                              ? 'bg-teal-600 text-white border-teal-600'
+                              : `${subCardBg} opacity-80 hover:opacity-100`
                               }`}
                           >
                             {tab.label} ({tab.count})
@@ -6845,7 +6875,7 @@ function AquaMarkApp() {
                       {filteredMyBookings.length === 0 ? (
                         <p className="text-xs opacity-60 py-4 text-center">{L('No bookings in this status.', 'ఈ స్టేటస్‌లో బుకింగ్స్ లేవు.')}</p>
                       ) : (
-                        <div className="max-h-[68vh] overflow-y-auto overflow-x-hidden pr-0.5 space-y-4">
+                        <div className="max-h-[48vh] sm:max-h-[54vh] overflow-y-auto overscroll-contain overflow-x-hidden pr-1 space-y-3">
                           {filteredMyBookings.map((bk) => {
                             const draft = ratingDrafts[bk.bookingId] || { stars: 5, comment: '' };
                             const isFinalCleared = bk.settlement?.status === 'BALANCE_CLEARED';
@@ -7116,7 +7146,7 @@ function AquaMarkApp() {
                   {farmerPonds.length === 0 ? (
                     <p className="text-xs opacity-60">{L('No pond records added yet. Log your pond stocking and daily feed on the left.', 'ఇంకా చెరువు రికార్డులు లేవు. ఎడమవైపు మీ చెరువు స్టాకింగ్ & రోజువారీ ఫీడ్ నమోదు చేయండి.')}</p>
                   ) : (
-                    <div className="max-h-80 overflow-y-auto pr-1 space-y-2.5">
+                    <div className="max-h-[46vh] sm:max-h-80 overflow-y-auto overscroll-contain pr-1 space-y-2.5">
                       {farmerPonds.map((p) => {
                         const daysElapsed = Math.max(1, Math.floor((Date.now() - new Date(p.stockingDate).getTime()) / 86400000));
                         return (
@@ -8086,7 +8116,7 @@ Please advise immediate treatment protocol.`;
                         {hatcheryUpcomingOrders.length === 0 ? (
                           <p className="text-xs opacity-60">{L('No active packing orders in the shift queue right now.', 'ప్రస్తుతం ప్యాకింగ్ క్యూలో ఆర్డర్లు లేవు.')}</p>
                         ) : (
-                          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                          <div className="max-h-[50vh] sm:max-h-[56vh] overflow-y-auto overscroll-contain pr-1 grid grid-cols-1 md:grid-cols-2 gap-3">
                             {PACKING_TIME_SLOTS.map(slot => {
                               const slotOrders = hatcheryUpcomingOrders.filter(o => (o.packingTimeSlot || 'All Day (24 Hours Flexible)') === slot);
                               if (slotOrders.length === 0) return null;
@@ -8230,8 +8260,8 @@ Please advise immediate treatment protocol.`;
                                   type="button"
                                   onClick={() => setSellerBatchFilter(st.id)}
                                   className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition cursor-pointer ${sellerBatchFilter === st.id
-                                      ? 'bg-teal-600 text-white border-teal-600'
-                                      : `${subCardBg} opacity-80 hover:opacity-100`
+                                    ? 'bg-teal-600 text-white border-teal-600'
+                                    : `${subCardBg} opacity-80 hover:opacity-100`
                                     }`}
                                 >
                                   {st.label} ({st.cnt})
@@ -8241,7 +8271,7 @@ Please advise immediate treatment protocol.`;
                             {filteredOwnedBatches.length === 0 ? (
                               <p className="text-xs opacity-60 py-4 text-center">{L('No matching batches found.', 'సరిపోయే బ్యాచ్‌లు లేవు.')}</p>
                             ) : (
-                              <div className="max-h-[55vh] overflow-y-auto pr-1 space-y-3">
+                              <div className="max-h-[50vh] sm:max-h-[55vh] overflow-y-auto overscroll-contain pr-1 space-y-3">
                                 {filteredOwnedBatches.map((b) => {
                                   const isEditing = editingBatchId === b.id;
                                   return (
@@ -8930,7 +8960,7 @@ Please advise immediate treatment protocol.`;
                   {myPrivateReviews.length === 0 ? (
                     <p className="text-xs opacity-60">{t.noFeedbackYet}</p>
                   ) : (
-                    <div className="max-h-72 overflow-y-auto pr-1 space-y-2.5">
+                    <div className="max-h-[44vh] sm:max-h-72 overflow-y-auto overscroll-contain pr-1 space-y-2.5">
                       {myPrivateReviews.map((rev, idx) => (
                         <div key={idx} className={`border rounded-xl p-3.5 text-xs flex flex-wrap items-center justify-between gap-2 ${subCardBg}`}>
                           <div>
@@ -9226,7 +9256,7 @@ Please advise immediate treatment protocol.`;
                       {myBrokerBookings.length === 0 ? (
                         <p className="text-xs opacity-60">{t.noBrokerBookings}</p>
                       ) : (
-                        <div className="max-h-80 overflow-y-auto pr-1 space-y-3">
+                        <div className="max-h-[48vh] sm:max-h-[54vh] overflow-y-auto overscroll-contain pr-1 space-y-3">
                           {myBrokerBookings.map((bk) => {
                             const isCleared = bk.settlement?.status === 'BALANCE_CLEARED';
                             const isCancelled = bk.settlement?.status === 'CANCELLED_REFUNDED' || bk.settlement?.status === 'CANCELLED_NON_REFUNDABLE';
@@ -9278,7 +9308,7 @@ Please advise immediate treatment protocol.`;
                                   {!isCleared && !isCancelled && (
                                     <button
                                       type="button"
-                                      onClick={() => handleBuyerCancelBooking(bk)}
+                                      onClick={() => setCancelConfirmBooking({ bk, closeBuyerModal: false })}
                                       className="bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-500 text-xs font-bold px-3 py-2 rounded-xl inline-flex items-center gap-1 cursor-pointer"
                                     >
                                       <XCircle className="w-3.5 h-3.5" /> {t.cancelBookingBtn}
@@ -9383,7 +9413,7 @@ Please advise immediate treatment protocol.`;
                           <p className="text-xs opacity-60">{t.emptyMarketSub}</p>
                         </div>
                       ) : (
-                        <div className="max-h-[65vh] overflow-y-auto pr-1 grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div className="max-h-[54vh] sm:max-h-[60vh] overflow-y-auto overscroll-contain pr-1 grid grid-cols-1 md:grid-cols-2 gap-4">
                           {filteredAndSortedBatches.map((batch) => {
                             const isBrokerCardOpen = Boolean(expandedBatchIds[`broker_${batch.id}`]);
                             const isUnlocked = bookings.some((bk) => bk.batch?.id === batch.id && bk.bookedByPhone === currentUser.phone && bk.packingStatus !== 'CANCELLED');
@@ -9596,85 +9626,107 @@ Please advise immediate treatment protocol.`;
                   )}
                 </div>
 
-                {/* Broker Locked Farmers CRM */}
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                  <form onSubmit={handleAddBrokerFarmer} className={`rounded-2xl p-5 border shadow-xs space-y-3.5 ${cardBg}`}>
-                    <h3 className="font-bold text-sm flex items-center gap-2">
-                      <Lock className="w-4 h-4 text-teal-600" /> {t.lockFarmerTitle}
-                    </h3>
-                    <input required type="text" placeholder={t.farmerNamePlaceholder} value={newFarmer.name} onChange={(e) => setNewFarmer({ ...newFarmer, name: e.target.value })} className={`w-full border rounded-xl px-3.5 py-2 text-sm select-text ${inputCls}`} />
-                    <input required type="tel" maxLength={10} placeholder={t.mobileLabel} value={newFarmer.phone} onChange={(e) => setNewFarmer({ ...newFarmer, phone: e.target.value.replace(/\D/g, '').slice(0, 10) })} className={`w-full border rounded-xl px-3.5 py-2 text-sm font-mono select-text ${inputCls}`} />
-                    <div className="grid grid-cols-2 gap-2">
-                      <input required type="text" placeholder={t.villagePlaceholder} value={newFarmer.village} onChange={(e) => setNewFarmer({ ...newFarmer, village: e.target.value })} className={`w-full border rounded-xl px-3.5 py-2 text-sm select-text ${inputCls}`} />
-                      <input required type="number" step="0.5" placeholder={t.acresPlaceholder} value={newFarmer.acres} onChange={(e) => setNewFarmer({ ...newFarmer, acres: e.target.value })} className={`w-full border rounded-xl px-3.5 py-2 text-sm select-text ${inputCls}`} />
-                    </div>
-                    <button type="submit" className="w-full bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs py-2.5 rounded-xl cursor-pointer">
-                      {t.lockFarmerBtn}
-                    </button>
-                  </form>
+                {/* Mediator Locked Farmers CRM (Collapsible Tab) */}
+                <div className={`rounded-2xl border shadow-xs overflow-hidden ${cardBg}`}>
+                  <button
+                    type="button"
+                    onClick={() => setShowBrokerFarmerLock(prev => !prev)}
+                    className="w-full px-4 sm:px-6 py-4 flex items-center justify-between gap-2 text-left cursor-pointer hover:bg-teal-500/5 transition"
+                  >
+                    <span className="font-extrabold text-sm sm:text-base flex items-center gap-2 min-w-0">
+                      <Lock className="w-5 h-5 text-teal-600 shrink-0" />
+                      <span className="truncate">{t.lockFarmerTitle} ({brokerFarmers.length})</span>
+                    </span>
+                    <span className="inline-flex items-center gap-2 shrink-0">
+                      <span className="bg-teal-500/15 text-teal-600 text-[11px] font-bold px-2.5 py-0.5 rounded-full">
+                        {showBrokerFarmerLock ? L('Close', 'మూసివేయి') : L('Open', 'తెరువు')}
+                      </span>
+                      <ChevronRight className={`w-4 h-4 text-teal-600 transition-transform ${showBrokerFarmerLock ? 'rotate-90' : ''}`} />
+                    </span>
+                  </button>
+                  {showBrokerFarmerLock && (
+                    <div className="px-4 sm:px-6 pb-5 pt-3 border-t border-slate-300/20">
+                      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                        <form onSubmit={handleAddBrokerFarmer} className={`rounded-2xl p-5 border shadow-xs space-y-3.5 ${cardBg}`}>
+                          <h3 className="font-bold text-sm flex items-center gap-2">
+                            <Lock className="w-4 h-4 text-teal-600" /> {t.lockFarmerTitle}
+                          </h3>
+                          <input required type="text" placeholder={t.farmerNamePlaceholder} value={newFarmer.name} onChange={(e) => setNewFarmer({ ...newFarmer, name: e.target.value })} className={`w-full border rounded-xl px-3.5 py-2 text-sm select-text ${inputCls}`} />
+                          <input required type="tel" maxLength={10} placeholder={t.mobileLabel} value={newFarmer.phone} onChange={(e) => setNewFarmer({ ...newFarmer, phone: e.target.value.replace(/\D/g, '').slice(0, 10) })} className={`w-full border rounded-xl px-3.5 py-2 text-sm font-mono select-text ${inputCls}`} />
+                          <div className="grid grid-cols-2 gap-2">
+                            <input required type="text" placeholder={t.villagePlaceholder} value={newFarmer.village} onChange={(e) => setNewFarmer({ ...newFarmer, village: e.target.value })} className={`w-full border rounded-xl px-3.5 py-2 text-sm select-text ${inputCls}`} />
+                            <input required type="number" step="0.5" placeholder={t.acresPlaceholder} value={newFarmer.acres} onChange={(e) => setNewFarmer({ ...newFarmer, acres: e.target.value })} className={`w-full border rounded-xl px-3.5 py-2 text-sm select-text ${inputCls}`} />
+                          </div>
+                          <button type="submit" className="w-full bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs py-2.5 rounded-xl cursor-pointer">
+                            {t.lockFarmerBtn}
+                          </button>
+                        </form>
 
-                  <div className={`lg:col-span-2 rounded-2xl p-5 border shadow-xs space-y-3 ${cardBg}`}>
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h3 className="font-bold text-base flex items-center gap-2">
-                        <Users className="w-5 h-5 text-teal-600" /> {t.myFarmersTitle} ({brokerFarmers.length})
-                      </h3>
-                      {/* ROUND-3 FEATURE: FARMER NETWORK QUICK-SEARCH */}
-                      <div className="relative w-52">
-                        <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" />
-                        <input
-                          type="text"
-                          placeholder={L('Search farmer / village...', 'రైతు / గ్రామం వెతకండి...')}
-                          value={brokerFarmerSearch}
-                          onChange={(e) => setBrokerFarmerSearch(e.target.value)}
-                          className={`w-full border rounded-xl pl-8 pr-2.5 py-1 text-xs select-text ${inputCls}`}
-                        />
+                        <div className={`lg:col-span-2 rounded-2xl p-5 border shadow-xs space-y-3 ${cardBg}`}>
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <h3 className="font-bold text-base flex items-center gap-2">
+                              <Users className="w-5 h-5 text-teal-600" /> {t.myFarmersTitle} ({brokerFarmers.length})
+                            </h3>
+                            {/* ROUND-3 FEATURE: FARMER NETWORK QUICK-SEARCH */}
+                            <div className="relative w-52">
+                              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" />
+                              <input
+                                type="text"
+                                placeholder={L('Search farmer / village...', 'రైతు / గ్రామం వెతకండి...')}
+                                value={brokerFarmerSearch}
+                                onChange={(e) => setBrokerFarmerSearch(e.target.value)}
+                                className={`w-full border rounded-xl pl-8 pr-2.5 py-1 text-xs select-text ${inputCls}`}
+                              />
+                            </div>
+                          </div>
+                          {brokerFarmers.length === 0 ? (
+                            <p className="text-xs opacity-60">No farmers locked yet. Add your farmers on the left.</p>
+                          ) : (
+                            <div className="max-h-[42vh] sm:max-h-64 overflow-y-auto overscroll-contain pr-1">
+                              <table className="w-full text-left border-collapse text-sm">
+                                <thead>
+                                  <tr className="border-b border-slate-300/30 text-[11px] uppercase opacity-60">
+                                    <th className="py-2">Farmer</th>
+                                    <th className="py-2">Village / Acres</th>
+                                    <th className="py-2">Protection</th>
+                                  </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-300/20">
+                                  {brokerFarmers.filter(f => {
+                                    const q = brokerFarmerSearch.toLowerCase().trim();
+                                    return !q || (f.name || '').toLowerCase().includes(q) || (f.village || '').toLowerCase().includes(q) || (f.phone || '').includes(q);
+                                  }).map((f) => {
+                                    const daysLeft = f.lockedUntil ? Math.ceil((new Date(f.lockedUntil).getTime() - Date.now()) / 86400000) : 0;
+                                    const expiringSoon = daysLeft <= 45;
+                                    return (
+                                      <tr key={f.id}>
+                                        <td className="py-2.5 font-bold">{f.name} <span className="block text-xs font-normal opacity-60">{f.phone}</span></td>
+                                        <td className="py-2.5 text-xs opacity-75">{f.village} ({f.acres} Acres)</td>
+                                        <td className="py-2.5">
+                                          <div className="flex flex-wrap items-center gap-1.5">
+                                            <span className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${expiringSoon ? 'bg-amber-500/20 text-amber-500' : 'bg-emerald-500/15 text-emerald-500'}`}>
+                                              {daysLeft > 0 ? `Till ${f.lockedUntil} (${daysLeft}d)` : 'Expired'}
+                                            </span>
+                                            <button
+                                              type="button"
+                                              onClick={() => handleRenewFarmerLock(f.id)}
+                                              className="bg-teal-600 hover:bg-teal-700 text-white text-[10px] font-bold px-2 py-0.5 rounded-lg cursor-pointer"
+                                            >
+                                              Renew +1 Yr
+                                            </button>
+                                          </div>
+                                        </td>
+                                      </tr>
+                                    );
+                                  })}
+                                </tbody>
+                              </table>
+                            </div>
+                          )}
+                        </div>
                       </div>
                     </div>
-                    {brokerFarmers.length === 0 ? (
-                      <p className="text-xs opacity-60">No farmers locked yet. Add your farmers on the left.</p>
-                    ) : (
-                      <div className="max-h-64 overflow-y-auto">
-                        <table className="w-full text-left border-collapse text-sm">
-                          <thead>
-                            <tr className="border-b border-slate-300/30 text-[11px] uppercase opacity-60">
-                              <th className="py-2">Farmer</th>
-                              <th className="py-2">Village / Acres</th>
-                              <th className="py-2">Protection</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-slate-300/20">
-                            {brokerFarmers.filter(f => {
-                              const q = brokerFarmerSearch.toLowerCase().trim();
-                              return !q || (f.name || '').toLowerCase().includes(q) || (f.village || '').toLowerCase().includes(q) || (f.phone || '').includes(q);
-                            }).map((f) => {
-                              const daysLeft = f.lockedUntil ? Math.ceil((new Date(f.lockedUntil).getTime() - Date.now()) / 86400000) : 0;
-                              const expiringSoon = daysLeft <= 45;
-                              return (
-                                <tr key={f.id}>
-                                  <td className="py-2.5 font-bold">{f.name} <span className="block text-xs font-normal opacity-60">{f.phone}</span></td>
-                                  <td className="py-2.5 text-xs opacity-75">{f.village} ({f.acres} Acres)</td>
-                                  <td className="py-2.5">
-                                    <div className="flex flex-wrap items-center gap-1.5">
-                                      <span className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${expiringSoon ? 'bg-amber-500/20 text-amber-500' : 'bg-emerald-500/15 text-emerald-500'}`}>
-                                        {daysLeft > 0 ? `Till ${f.lockedUntil} (${daysLeft}d)` : 'Expired'}
-                                      </span>
-                                      <button
-                                        type="button"
-                                        onClick={() => handleRenewFarmerLock(f.id)}
-                                        className="bg-teal-600 hover:bg-teal-700 text-white text-[10px] font-bold px-2 py-0.5 rounded-lg cursor-pointer"
-                                      >
-                                        Renew +1 Yr
-                                      </button>
-                                    </div>
-                                  </td>
-                                </tr>
-                              );
-                            })}
-                          </tbody>
-                        </table>
-                      </div>
-                    )}
-                  </div>
+                  )}
                 </div>
               </>
             )}
@@ -10456,8 +10508,8 @@ Please advise immediate treatment protocol.`;
                     type="button"
                     onClick={() => setVideoReqFilter(tab.id)}
                     className={`px-3 py-1 rounded-full text-[11px] font-bold border transition cursor-pointer ${videoReqFilter === tab.id
-                        ? 'bg-teal-600 text-white border-teal-600'
-                        : `${subCardBg} opacity-80 hover:opacity-100`
+                      ? 'bg-teal-600 text-white border-teal-600'
+                      : `${subCardBg} opacity-80 hover:opacity-100`
                       }`}
                   >
                     {tab.label} ({tab.cnt})
@@ -10507,8 +10559,8 @@ Please advise immediate treatment protocol.`;
                             type="button"
                             onClick={() => handleToggleVideoRequestStatus(req.id)}
                             className={`flex-1 sm:flex-none justify-center font-bold text-[11px] sm:text-xs px-3 py-2 rounded-xl border inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${isDone
-                                ? 'border-amber-500/40 bg-amber-500/10 text-amber-500 hover:bg-amber-500/20'
-                                : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-500 hover:bg-emerald-500/20'
+                              ? 'border-amber-500/40 bg-amber-500/10 text-amber-500 hover:bg-amber-500/20'
+                              : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-500 hover:bg-emerald-500/20'
                               }`}
                           >
                             <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
@@ -10601,7 +10653,7 @@ Please advise immediate treatment protocol.`;
                     {!isFinalCleared && !isCancelled && (
                       <button
                         type="button"
-                        onClick={() => { handleBuyerCancelBooking(bk); setInspectedBuyerBooking(null); }}
+                        onClick={() => setCancelConfirmBooking({ bk, closeBuyerModal: true })}
                         className="bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-500 text-xs font-bold px-3 py-2 rounded-xl inline-flex items-center gap-1 cursor-pointer"
                       >
                         <XCircle className="w-3.5 h-3.5" /> {t.cancelBookingBtn}
@@ -10622,6 +10674,122 @@ Please advise immediate treatment protocol.`;
           </div>
         </div>
       )}
+
+      {/* =========================================================
+          ANTI-MISTOUCH CANCEL BOOKING CONFIRMATION MODAL
+         ========================================================= */}
+      {cancelConfirmBooking && (() => {
+        const bk = cancelConfirmBooking.bk;
+        const paidNonRefundable = bk.settlement?.totalPaid ?? bk.advancePaid ?? 0;
+        const canConfirmCancel = cancelConfirmChecked && cancelCountdown === 0 && !isCancellingBooking;
+        return (
+          <div
+            className="fixed inset-0 bg-slate-950/80 backdrop-blur-xs z-[60] flex items-center justify-center p-4"
+            onClick={(e) => { if (e.target === e.currentTarget && !isCancellingBooking) setCancelConfirmBooking(null); }}
+          >
+            <div className={`rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl border border-rose-500/35 space-y-4 ${cardBg}`}>
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-10 h-10 rounded-xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center shrink-0">
+                    <AlertTriangle className="w-5 h-5 text-rose-500" />
+                  </div>
+                  <div>
+                    <h3 className="font-extrabold text-base text-rose-500 leading-tight">
+                      {L('Confirm Booking Cancellation', 'బుకింగ్ రద్దు నిర్ధారణ')}
+                    </h3>
+                    <p className="text-[11px] opacity-65 font-mono">{bk.bookingId}</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={isCancellingBooking}
+                  onClick={() => setCancelConfirmBooking(null)}
+                  className="p-1.5 rounded-lg opacity-65 hover:opacity-100 hover:bg-slate-500/15 cursor-pointer shrink-0"
+                  aria-label="Close"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className={`rounded-xl border p-3.5 space-y-1.5 text-xs ${subCardBg}`}>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="opacity-70">{L('Hatchery', 'హేచరీ')}</span>
+                  <span className="font-bold text-right truncate">{bk.batch?.realName || 'Hatchery'} ({bk.batch?.id})</span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="opacity-70">{L('Booked Seed', 'బుక్ చేసిన సీడ్')}</span>
+                  <span className="font-bold">{formatSeedStock(bk.quantity || 0)} PL</span>
+                </div>
+                <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-300/20">
+                  <span className="font-bold text-rose-500">{L('Non-Refundable Paid', 'రిఫండ్ కాని మొత్తం')}</span>
+                  <span className="font-extrabold text-sm text-rose-500">₹{Number(paidNonRefundable).toLocaleString('en-IN')}</span>
+                </div>
+              </div>
+
+              <div className="rounded-xl bg-rose-500/10 border border-rose-500/25 p-3 text-xs text-rose-400 leading-relaxed">
+                <b className="text-rose-500">{L('Important Warning:', 'ముఖ్య గమనిక:')}</b>{' '}
+                {L(
+                  'Booking advance / paid amount is strictly non-refundable. Cancelling will immediately release your reserved seed stock and cannot be undone.',
+                  'చెల్లించిన బుకింగ్ అడ్వాన్స్ / మొత్తం తిరిగి ఇవ్వబడదు (Non-Refundable). రద్దు చేస్తే మీ సీడ్ స్టాక్ వెంటనే విడుదల అవుతుంది మరియు దీనిని వెనక్కి తీసుకోలేము.'
+                )}
+              </div>
+
+              <label className={`flex items-start gap-2.5 p-3 rounded-xl border cursor-pointer select-none transition ${cancelConfirmChecked ? 'border-rose-500/50 bg-rose-500/10' : `${subCardBg} hover:border-rose-500/30`}`}>
+                <input
+                  type="checkbox"
+                  checked={cancelConfirmChecked}
+                  onChange={(e) => setCancelConfirmChecked(e.target.checked)}
+                  className="mt-0.5 w-4 h-4 accent-rose-600 rounded cursor-pointer shrink-0"
+                />
+                <span className="text-xs leading-snug">
+                  {L(
+                    `I understand that ₹${Number(paidNonRefundable).toLocaleString('en-IN')} paid is non-refundable and I want to permanently cancel this booking.`,
+                    `చెల్లించిన ₹${Number(paidNonRefundable).toLocaleString('en-IN')} తిరిగి రాదని నాకు తెలుసు, ఈ బుకింగ్‌ను శాశ్వతంగా రద్దు చేయాలనుకుంటున్నాను.`
+                  )}
+                </span>
+              </label>
+
+              <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5 pt-1">
+                <button
+                  type="button"
+                  disabled={isCancellingBooking}
+                  onClick={() => setCancelConfirmBooking(null)}
+                  className="flex-1 sm:flex-initial bg-teal-600 hover:bg-teal-700 text-white text-xs font-extrabold px-4 py-2.5 rounded-xl cursor-pointer transition"
+                >
+                  {L('No, Keep Booking', 'వద్దు, బుకింగ్ ఉంచు')}
+                </button>
+                <button
+                  type="button"
+                  disabled={!canConfirmCancel}
+                  onClick={async () => {
+                    setIsCancellingBooking(true);
+                    try {
+                      await handleBuyerCancelBooking(bk);
+                      if (cancelConfirmBooking.closeBuyerModal) {
+                        setInspectedBuyerBooking(null);
+                      }
+                      setCancelConfirmBooking(null);
+                    } finally {
+                      setIsCancellingBooking(false);
+                    }
+                  }}
+                  className={`flex-1 sm:flex-initial text-xs font-extrabold px-4 py-2.5 rounded-xl inline-flex items-center justify-center gap-1.5 transition ${canConfirmCancel
+                    ? 'bg-rose-600 hover:bg-rose-700 text-white cursor-pointer'
+                    : 'bg-rose-500/20 text-rose-400/70 border border-rose-500/20 cursor-not-allowed'
+                    }`}
+                >
+                  <XCircle className="w-3.5 h-3.5" />
+                  {isCancellingBooking
+                    ? L('Cancelling...', 'రద్దు అవుతోంది...')
+                    : cancelCountdown > 0
+                      ? L(`Wait ${cancelCountdown}s...`, `${cancelCountdown}సె వేచి ఉండండి...`)
+                      : L('Yes, Cancel Booking', 'అవును, రద్దు చేయి')}
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* SELLER ASSIGNED ORDER FULL DETAILS MODAL */}
       {inspectedSellerOrder && (
