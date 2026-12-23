@@ -315,7 +315,8 @@ export default {
                 const { password } = await request.json();
                 if (typeof password === "string" && timingSafeEqual(password, env.ADMIN_SECRET)) {
                     adminFailedAttempts.delete(clientIp);
-                    return withSecurityHeaders(Response.json({ ok: true }));
+                    const adminToken = await issueSignedSession(env, { role: "super_admin" });
+                    return withSecurityHeaders(Response.json({ ok: true, adminToken }));
                 }
 
                 const nextCount = rec && rec.resetAt > now ? rec.count + 1 : 1;
@@ -387,6 +388,119 @@ export default {
             } catch (err) {
                 return withSecurityHeaders(
                     Response.json({ verified: false, error: err?.message || "Verification failed" }, { status: 500 })
+                );
+            }
+        }
+
+        // 0B-2. SUPER ADMIN INSTANT RAZORPAY REFUND (POST /api/razorpay-refund)
+        // Verifies signed Super Admin HMAC token, then triggers Razorpay Refund API directly!
+        if (url.pathname === "/api/razorpay-refund" && request.method === "POST") {
+            try {
+                const adminToken = request.headers.get("X-Admin-Token") || "";
+                const session = await verifySignedSession(env, adminToken);
+                if (!session || session.role !== "super_admin") {
+                    return withSecurityHeaders(
+                        Response.json({ ok: false, error: "Super Admin session expired or unauthorized. Please lock & re-login to Super Admin." }, { status: 401 })
+                    );
+                }
+
+                const keyId = env.VITE_RAZORPAY_KEY_ID || env.RAZORPAY_KEY_ID;
+                const keySecret = env.RAZORPAY_KEY_SECRET;
+                if (!keyId || !keySecret) {
+                    return withSecurityHeaders(
+                        Response.json({ ok: false, error: "Server Razorpay credentials (RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET) not configured." }, { status: 503 })
+                    );
+                }
+
+                const body = await request.json();
+                const rawIds = Array.isArray(body?.paymentIds)
+                    ? body.paymentIds
+                    : (body?.paymentId ? [body.paymentId] : []);
+                const bookingId = String(body?.bookingId || "").slice(0, 64);
+                const reason = String(body?.reason || "Cancelled & Refunded by AquaMark Admin").slice(0, 200);
+                const speed = body?.speed === "normal" ? "normal" : "optimum";
+
+                const validPids = [...new Set(
+                    rawIds
+                        .map((x) => String(x || "").trim())
+                        .filter((pid) => /^pay_[A-Za-z0-9]+$/.test(pid))
+                )];
+
+                if (validPids.length === 0) {
+                    return withSecurityHeaders(
+                        Response.json({
+                            ok: false,
+                            error: "No valid Razorpay Payment ID (pay_...) found on this booking. Only Razorpay online payments can be auto-refunded via API.",
+                        }, { status: 400 })
+                    );
+                }
+
+                const basicAuth = btoa(`${keyId}:${keySecret}`);
+                const refunds = [];
+                let totalRefundedPaise = 0;
+
+                for (const pid of validPids) {
+                    const rzpRes = await fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(pid)}/refund`, {
+                        method: "POST",
+                        headers: {
+                            Authorization: `Basic ${basicAuth}`,
+                            "Content-Type": "application/json",
+                        },
+                        body: JSON.stringify({
+                            speed,
+                            notes: {
+                                booking_id: bookingId,
+                                reason,
+                                initiated_by: "AquaMark Super Admin",
+                            },
+                        }),
+                    });
+
+                    const rzpData = await rzpRes.json().catch(() => ({}));
+                    if (!rzpRes.ok) {
+                        const errDesc = rzpData?.error?.description || rzpData?.error?.reason || `Razorpay rejected refund (HTTP ${rzpRes.status})`;
+                        // If already fully refunded on Razorpay, treat idempotently
+                        if (/already been fully refunded/i.test(errDesc)) {
+                            refunds.push({
+                                paymentId: pid,
+                                refundId: "ALREADY_REFUNDED",
+                                amountInr: 0,
+                                status: "processed",
+                                speedProcessed: "already_refunded",
+                            });
+                            continue;
+                        }
+                        return withSecurityHeaders(
+                            Response.json({
+                                ok: false,
+                                error: `Razorpay Refund Failed for ${pid}: ${errDesc}`,
+                                partialRefunds: refunds,
+                            }, { status: 402 })
+                        );
+                    }
+
+                    const amtPaise = Number(rzpData.amount || 0);
+                    totalRefundedPaise += amtPaise;
+                    refunds.push({
+                        paymentId: pid,
+                        refundId: rzpData.id || `rfnd_${Date.now()}`,
+                        amountInr: Math.round((amtPaise / 100) * 100) / 100,
+                        status: rzpData.status || "processed",
+                        speedProcessed: rzpData.speed_processed || speed,
+                    });
+                }
+
+                return withSecurityHeaders(
+                    Response.json({
+                        ok: true,
+                        bookingId,
+                        refunds,
+                        totalRefundedInr: Math.round((totalRefundedPaise / 100) * 100) / 100,
+                    })
+                );
+            } catch (err) {
+                return withSecurityHeaders(
+                    Response.json({ ok: false, error: err?.message || "Razorpay refund error" }, { status: 500 })
                 );
             }
         }

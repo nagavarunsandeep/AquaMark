@@ -25,6 +25,7 @@ export default function SuperAdmin() {
             const exp = Number(localStorage.getItem('aqm_super_admin_exp') || 0);
             if (exp > Date.now()) return true;
             localStorage.removeItem('aqm_super_admin_exp');
+            localStorage.removeItem('aqm_super_admin_token');
             sessionStorage.removeItem('aqm_super_admin_ok');
         } catch { /* ignore */ }
         return false;
@@ -118,6 +119,10 @@ export default function SuperAdmin() {
     const [sendingUserBanner, setSendingUserBanner] = useState(false);
     const [showDirectBannerBox, setShowDirectBannerBox] = useState(false);
     const [bookingBannerTarget, setBookingBannerTarget] = useState('buyer');
+    const [adminCancelModal, setAdminCancelModal] = useState(null); // { booking, mode: 'refund' | 'no_refund' }
+    const [adminCancelReason, setAdminCancelReason] = useState('');
+    const [adminCancelLoading, setAdminCancelLoading] = useState(false);
+    const [adminCancelError, setAdminCancelError] = useState('');
 
     // Broadcast form
     const [broadcastMode, setBroadcastMode] = useState('role'); // 'role' | 'single'
@@ -402,6 +407,7 @@ export default function SuperAdmin() {
                 const data = await res.json();
                 if (data?.ok) {
                     localStorage.setItem('aqm_super_admin_exp', String(Date.now() + ADMIN_SESSION_TIMEOUT_MS));
+                    if (data.adminToken) localStorage.setItem('aqm_super_admin_token', data.adminToken);
                     setAdminLockRemainingSec(600);
                     setIsUnlocked(true);
                     setAdminPassInput('');
@@ -457,6 +463,7 @@ export default function SuperAdmin() {
     const handleLockAdmin = () => {
         try {
             localStorage.removeItem('aqm_super_admin_exp');
+            localStorage.removeItem('aqm_super_admin_token');
             sessionStorage.removeItem('aqm_super_admin_ok');
         } catch { /* ignore */ }
         setIsUnlocked(false);
@@ -857,35 +864,149 @@ export default function SuperAdmin() {
         notify(`Booking ${updated.bookingId} marked 100% Cleared!`);
     };
 
-    const handleAdminCancelBooking = async (bk) => {
-        if (!window.confirm(`Cancel Booking ${bk.bookingId} and restore ${(bk.quantity || 0).toLocaleString('en-IN')} PL back to batch stock?`)) return;
-        const updated = {
-            ...bk,
-            packingStatus: 'CANCELLED',
-            settlement: { ...bk.settlement, status: 'CANCELLED_NON_REFUNDABLE' },
-        };
-        const { error } = await supabase.from('bookings').upsert({
-            booking_id: updated.bookingId,
-            farmer_phone: updated.farmerPhone,
-            farmer_name: updated.farmerName,
-            hatchery_owner_phone: updated.hatcheryOwnerPhone,
-            quantity: updated.quantity,
-            total_seed_cost: updated.totalSeedCost,
-            packing_status: updated.packingStatus,
-            settlement: updated.settlement,
-            data: updated,
-        });
-        if (error) return notify(`Cancel failed: ${error.message}`);
+    const openAdminCancelModal = (bk, mode = 'refund') => {
+        setAdminCancelModal({ booking: bk, mode });
+        setAdminCancelReason('');
+        setAdminCancelError('');
+    };
 
-        const targetBatch = batchesList.find((b) => b.id === bk.batch?.id);
-        if (targetBatch) {
-            const restored = { ...targetBatch, availableStock: (targetBatch.availableStock || 0) + (bk.quantity || 0) };
-            await supabase.from('batches').upsert({ id: restored.id, owner_phone: restored.ownerPhone, data: restored });
-            setBatchesList((prev) => prev.map((b) => (b.id === restored.id ? restored : b)));
+    const executeAdminCancelBooking = async () => {
+        if (!adminCancelModal?.booking || adminCancelLoading) return;
+        const bk = adminCancelModal.booking;
+        const isRefundMode = adminCancelModal.mode === 'refund';
+        const reason = adminCancelReason.trim() || (isRefundMode ? 'Cancelled & Refunded by Admin' : 'Cancelled by Admin (Non-Refundable)');
+
+        setAdminCancelError('');
+        setAdminCancelLoading(true);
+        try {
+            let refundDetails = null;
+
+            if (isRefundMode) {
+                const candidatePids = [bk.paymentId, bk.balancePaymentRef]
+                    .map((x) => String(x || '').trim())
+                    .filter((pid) => /^pay_[A-Za-z0-9]+$/.test(pid));
+
+                if (candidatePids.length === 0) {
+                    setAdminCancelError('No Razorpay Payment ID (pay_...) found on this booking for instant online refund. Use "Cancel Without Refund" if this was an offline/manual payment.');
+                    setAdminCancelLoading(false);
+                    return;
+                }
+
+                const adminToken = localStorage.getItem('aqm_super_admin_token') || '';
+                const rRes = await fetch('/api/razorpay-refund', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-Admin-Token': adminToken,
+                    },
+                    body: JSON.stringify({
+                        paymentIds: candidatePids,
+                        bookingId: bk.bookingId,
+                        reason,
+                        speed: 'optimum',
+                    }),
+                });
+                const rData = await rRes.json().catch(() => ({}));
+                if (!rRes.ok || !rData?.ok) {
+                    setAdminCancelError(rData?.error || `Razorpay refund failed (HTTP ${rRes.status}). Booking was NOT cancelled.`);
+                    setAdminCancelLoading(false);
+                    return;
+                }
+
+                refundDetails = {
+                    mode: 'RAZORPAY_INSTANT',
+                    refunds: rData.refunds || [],
+                    totalRefundedInr: Number(rData.totalRefundedInr) || Number(bk.tokenAdvance) || 0,
+                    refundedAt: new Date().toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }),
+                    reason,
+                };
+            }
+
+            const nowStr = new Date().toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+            const updated = {
+                ...bk,
+                packingStatus: 'CANCELLED',
+                cancelReason: reason,
+                cancelledByAdminAt: nowStr,
+                ...(refundDetails ? { refundDetails } : {}),
+                settlement: {
+                    ...bk.settlement,
+                    status: isRefundMode ? 'CANCELLED_REFUNDED' : 'CANCELLED_NON_REFUNDABLE',
+                },
+            };
+
+            const { error } = await supabase.from('bookings').upsert({
+                booking_id: updated.bookingId,
+                farmer_phone: updated.farmerPhone,
+                farmer_name: updated.farmerName,
+                hatchery_owner_phone: updated.hatcheryOwnerPhone,
+                quantity: updated.quantity,
+                total_seed_cost: updated.totalSeedCost,
+                packing_status: updated.packingStatus,
+                settlement: updated.settlement,
+                data: updated,
+            });
+            if (error) {
+                setAdminCancelError(`Database update failed: ${error.message}`);
+                setAdminCancelLoading(false);
+                return;
+            }
+
+            // Restore stock to batch
+            const targetBatch = batchesList.find((b) => b.id === bk.batch?.id);
+            if (targetBatch) {
+                const restored = { ...targetBatch, availableStock: (targetBatch.availableStock || 0) + (bk.quantity || 0) };
+                await supabase.from('batches').upsert({ id: restored.id, owner_phone: restored.ownerPhone, data: restored });
+                setBatchesList((prev) => prev.map((b) => (b.id === restored.id ? restored : b)));
+            }
+
+            // Notify Buyer & Seller in app_kv_store['notifications']
+            try {
+                const { data: freshNotif } = await supabase.from('app_kv_store').select('value').eq('key', 'notifications').maybeSingle();
+                const existingNotifs = Array.isArray(freshNotif?.value) ? freshNotif.value : [];
+                const refundIdsStr = refundDetails?.refunds?.map((r) => r.refundId).filter(Boolean).join(', ');
+                const buyerNotif = {
+                    id: `NTF-${Date.now()}-B`,
+                    targetPhone: String(bk.farmerPhone || '').replace(/\D/g, '').slice(-10),
+                    targetRole: 'buyer',
+                    title: isRefundMode ? `Booking Cancelled & Refund Initiated (${bk.bookingId})` : `Booking Cancelled by Admin (${bk.bookingId})`,
+                    message: isRefundMode
+                        ? `Your booking ${bk.bookingId} was cancelled by AquaMark Admin. Refund of ₹${(refundDetails?.totalRefundedInr || bk.tokenAdvance || 0).toLocaleString('en-IN')} has been initiated to your original payment source${refundIdsStr ? ` (Refund ID: ${refundIdsStr})` : ''}. Reason: ${reason}`
+                        : `Your booking ${bk.bookingId} was cancelled by AquaMark Admin (Non-Refundable). Reason: ${reason}`,
+                    createdAt: nowStr,
+                    read: false,
+                };
+                const sellerNotif = {
+                    id: `NTF-${Date.now() + 1}-S`,
+                    targetPhone: String(bk.hatcheryOwnerPhone || '').replace(/\D/g, '').slice(-10),
+                    targetRole: 'seller',
+                    title: `Booking Cancelled by Admin (${bk.bookingId})`,
+                    message: `Booking ${bk.bookingId} (${(bk.quantity || 0).toLocaleString('en-IN')} PL) was cancelled by Admin${isRefundMode ? ' with buyer refund' : ' (no refund)'}. Stock has been restored to your batch.`,
+                    createdAt: nowStr,
+                    read: false,
+                };
+                await supabase.from('app_kv_store').upsert({
+                    key: 'notifications',
+                    value: [buyerNotif, sellerNotif, ...existingNotifs].slice(0, 300),
+                    updated_at: new Date().toISOString(),
+                });
+            } catch { /* non-blocking notification */ }
+
+            setBookingsList((prev) => prev.map((x) => (x.bookingId === updated.bookingId ? updated : x)));
+            setSelectedBooking(updated);
+            setAdminCancelModal(null);
+            setAdminCancelReason('');
+            notify(
+                isRefundMode
+                    ? `Booking ${updated.bookingId} cancelled & ₹${(refundDetails?.totalRefundedInr || bk.tokenAdvance || 0).toLocaleString('en-IN')} refund initiated via Razorpay!`
+                    : `Booking ${updated.bookingId} cancelled (without refund) & stock restored.`,
+                'success'
+            );
+        } catch (err) {
+            setAdminCancelError(err?.message || 'Unexpected error during cancellation.');
+        } finally {
+            setAdminCancelLoading(false);
         }
-        setBookingsList((prev) => prev.map((x) => (x.bookingId === updated.bookingId ? updated : x)));
-        setSelectedBooking(updated);
-        notify(`Booking ${updated.bookingId} cancelled & stock restored.`);
     };
 
     const handleTogglePauseBatch = async (batch) => {
@@ -1036,8 +1157,8 @@ export default function SuperAdmin() {
                                             type="button"
                                             onClick={() => setBookingBannerTarget(t.key)}
                                             className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer ${selectedTarget.key === t.key
-                                                    ? 'bg-teal-600 text-white border-teal-600'
-                                                    : 'border-slate-500/30 opacity-80 hover:opacity-100'
+                                                ? 'bg-teal-600 text-white border-teal-600'
+                                                : 'border-slate-500/30 opacity-80 hover:opacity-100'
                                                 }`}
                                         >
                                             {t.label}
@@ -1688,8 +1809,8 @@ export default function SuperAdmin() {
             <div
                 role="alert"
                 className={`fixed bottom-5 left-1/2 -translate-x-1/2 sm:left-auto sm:translate-x-0 sm:right-6 sm:bottom-6 z-[10000] w-[calc(100vw-2rem)] max-w-sm sm:w-auto sm:min-w-[300px] sm:max-w-md px-4 py-3.5 rounded-2xl shadow-2xl border-2 flex items-start gap-3 transition-all ${isErr
-                        ? 'bg-rose-950/95 text-rose-50 border-rose-500 ring-4 ring-rose-500/25'
-                        : 'bg-slate-900/95 text-white border-emerald-500 ring-4 ring-emerald-500/20'
+                    ? 'bg-rose-950/95 text-rose-50 border-rose-500 ring-4 ring-rose-500/25'
+                    : 'bg-slate-900/95 text-white border-emerald-500 ring-4 ring-emerald-500/20'
                     }`}
             >
                 <div className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${isErr ? 'bg-rose-500/25 text-rose-300' : 'bg-emerald-500/20 text-emerald-300'}`}>
@@ -2172,10 +2293,10 @@ export default function SuperAdmin() {
                                         <h2 className="text-sm sm:text-base font-extrabold">Live Site Visitors (Real-Time)</h2>
                                         <span
                                             className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full inline-flex items-center gap-1 ${liveConnStatus === 'live'
-                                                    ? 'bg-emerald-500/15 text-emerald-500'
-                                                    : liveConnStatus === 'error'
-                                                        ? 'bg-rose-500/15 text-rose-500'
-                                                        : 'bg-amber-500/15 text-amber-500'
+                                                ? 'bg-emerald-500/15 text-emerald-500'
+                                                : liveConnStatus === 'error'
+                                                    ? 'bg-rose-500/15 text-rose-500'
+                                                    : 'bg-amber-500/15 text-amber-500'
                                                 }`}
                                         >
                                             <span className={`w-1.5 h-1.5 rounded-full ${liveConnStatus === 'live' ? 'bg-emerald-500 animate-pulse' : liveConnStatus === 'error' ? 'bg-rose-500' : 'bg-amber-500'}`} />
@@ -3104,10 +3225,10 @@ export default function SuperAdmin() {
                                 {kvStore.admin_broadcast?.active ? (
                                     <div className="space-y-3">
                                         <div className={`rounded-xl p-3.5 border text-xs space-y-1 ${kvStore.admin_broadcast.priority === 'urgent'
-                                                ? 'bg-rose-500/10 border-rose-500/40'
-                                                : kvStore.admin_broadcast.priority === 'warning'
-                                                    ? 'bg-amber-500/10 border-amber-500/40'
-                                                    : 'bg-teal-500/10 border-teal-500/40'
+                                            ? 'bg-rose-500/10 border-rose-500/40'
+                                            : kvStore.admin_broadcast.priority === 'warning'
+                                                ? 'bg-amber-500/10 border-amber-500/40'
+                                                : 'bg-teal-500/10 border-teal-500/40'
                                             }`}>
                                             <div className="flex items-center justify-between gap-2">
                                                 <span className="font-extrabold">{kvStore.admin_broadcast.title}</span>
@@ -3273,8 +3394,8 @@ export default function SuperAdmin() {
                                     disabled={updatingSupport}
                                     onClick={handleTogglePublicPhoneKycMode}
                                     className={`px-3.5 py-2 rounded-xl text-xs font-bold border cursor-pointer inline-flex items-center gap-1.5 ${kycModeOn
-                                            ? 'bg-amber-500/15 border-amber-500/40 text-amber-600'
-                                            : 'bg-emerald-500/15 border-emerald-500/40 text-emerald-600'
+                                        ? 'bg-amber-500/15 border-amber-500/40 text-amber-600'
+                                        : 'bg-emerald-500/15 border-emerald-500/40 text-emerald-600'
                                         }`}
                                 >
                                     {kycModeOn ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
@@ -3335,10 +3456,10 @@ export default function SuperAdmin() {
                                                             <span className="text-xs font-bold">{tk.category}</span>
                                                             <span
                                                                 className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${isResolved
-                                                                        ? 'bg-emerald-500/15 text-emerald-500'
-                                                                        : isEscalated
-                                                                            ? 'bg-rose-500/15 text-rose-500'
-                                                                            : 'bg-amber-500/15 text-amber-500'
+                                                                    ? 'bg-emerald-500/15 text-emerald-500'
+                                                                    : isEscalated
+                                                                        ? 'bg-rose-500/15 text-rose-500'
+                                                                        : 'bg-amber-500/15 text-amber-500'
                                                                     }`}
                                                             >
                                                                 {isResolved ? 'RESOLVED' : isEscalated ? `ESCALATED (${Math.floor(ageHrs / 24)}d)` : `OPEN (${ageHrs}h ago)`}
@@ -3440,6 +3561,22 @@ export default function SuperAdmin() {
                                 {selectedBooking.balancePaymentRef && (
                                     <div className="font-mono text-[11px] text-emerald-500 mt-1 break-all">Balance Ref: {selectedBooking.balancePaymentRef}</div>
                                 )}
+                                {selectedBooking.refundDetails && (
+                                    <div className="mt-2 p-2.5 rounded-xl border border-emerald-500/35 bg-emerald-500/10 space-y-1 text-[11px]">
+                                        <div className="font-extrabold text-emerald-500 flex items-center justify-between">
+                                            <span>✓ Razorpay Refund Initiated</span>
+                                            <span>₹{(selectedBooking.refundDetails.totalRefundedInr || 0).toLocaleString('en-IN')}</span>
+                                        </div>
+                                        {Array.isArray(selectedBooking.refundDetails.refunds) && selectedBooking.refundDetails.refunds.map((rf, idx) => (
+                                            <div key={idx} className="font-mono text-[10px] opacity-85 break-all">
+                                                Refund ID: <b>{rf.refundId}</b> ({rf.speedProcessed || rf.status})
+                                            </div>
+                                        ))}
+                                        <div className="text-[10px] opacity-75">
+                                            {selectedBooking.refundDetails.refundedAt} {selectedBooking.refundDetails.reason ? `• ${selectedBooking.refundDetails.reason}` : ''}
+                                        </div>
+                                    </div>
+                                )}
                             </div>
                         </div>
 
@@ -3456,13 +3593,18 @@ export default function SuperAdmin() {
                             <button type="button" onClick={() => openWhatsApp(selectedBooking.hatcheryOwnerPhone, `Hello from AquaMark Admin regarding Booking ${selectedBooking.bookingId}.`)} className="bg-green-600 text-white py-2 px-3 rounded-xl font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer">
                                 <Send className="w-3.5 h-3.5" /> WhatsApp Hatchery
                             </button>
-                            {selectedBooking.settlement?.status !== 'BALANCE_CLEARED' && selectedBooking.packingStatus !== 'CANCELLED' && (
+                            {selectedBooking.packingStatus !== 'CANCELLED' && (
                                 <>
-                                    <button type="button" onClick={() => handleAdminMarkSettled(selectedBooking)} className="bg-emerald-600 hover:bg-emerald-700 text-white py-2 px-3 rounded-xl font-bold cursor-pointer">
-                                        Mark 100% Cleared
+                                    {selectedBooking.settlement?.status !== 'BALANCE_CLEARED' && (
+                                        <button type="button" onClick={() => handleAdminMarkSettled(selectedBooking)} className="col-span-2 bg-emerald-600 hover:bg-emerald-700 text-white py-2 px-3 rounded-xl font-bold cursor-pointer">
+                                            Mark 100% Cleared
+                                        </button>
+                                    )}
+                                    <button type="button" onClick={() => openAdminCancelModal(selectedBooking, 'refund')} className="bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-500 py-2 px-3 rounded-xl font-bold cursor-pointer">
+                                        Cancel & Refund
                                     </button>
-                                    <button type="button" onClick={() => handleAdminCancelBooking(selectedBooking)} className="bg-rose-500/15 border border-rose-500/30 text-rose-500 py-2 px-3 rounded-xl font-bold cursor-pointer">
-                                        Cancel & Restore
+                                    <button type="button" onClick={() => openAdminCancelModal(selectedBooking, 'no_refund')} className="bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 text-rose-500 py-2 px-3 rounded-xl font-bold cursor-pointer">
+                                        Cancel Without Refund
                                     </button>
                                 </>
                             )}
@@ -3842,6 +3984,125 @@ export default function SuperAdmin() {
                 );
             })()}
             {/* ADMIN PAUSE BATCH REASON MODAL */}
+            {/* ================================================================
+          MODAL 5B: ADMIN CANCEL BOOKING (WITH INSTANT REFUND OR NO REFUND)
+         ================================================================ */}
+            {adminCancelModal?.booking && (() => {
+                const bk = adminCancelModal.booking;
+                const isRefund = adminCancelModal.mode === 'refund';
+                const rzpPids = [bk.paymentId, bk.balancePaymentRef]
+                    .map((x) => String(x || '').trim())
+                    .filter((pid) => /^pay_[A-Za-z0-9]+$/.test(pid));
+                return (
+                    <div
+                        data-aqm-modal="true"
+                        className="fixed inset-0 overscroll-contain bg-slate-950/80 backdrop-blur-xs z-[70] flex items-center justify-center p-4"
+                        onClick={(e) => { if (e.target === e.currentTarget && !adminCancelLoading) setAdminCancelModal(null); }}
+                    >
+                        <div className={`rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl max-h-[90vh] overflow-y-auto overscroll-contain border space-y-4 ${cardBg}`}>
+                            <div className="flex items-start justify-between gap-2 border-b border-slate-500/20 pb-3">
+                                <div>
+                                    <span className={`uppercase text-[10px] font-extrabold ${isRefund ? 'text-amber-500' : 'text-rose-500'}`}>
+                                        {isRefund ? 'Instant Razorpay Refund + Cancel' : 'Cancel Booking (No Refund)'}
+                                    </span>
+                                    <h3 className="font-extrabold text-base mt-0.5">{bk.bookingId}</h3>
+                                    <p className="text-[11px] opacity-70">{bk.farmerName} (+91 {bk.farmerPhone})</p>
+                                </div>
+                                <button
+                                    type="button"
+                                    disabled={adminCancelLoading}
+                                    onClick={() => setAdminCancelModal(null)}
+                                    className="opacity-60 hover:opacity-100 font-bold cursor-pointer p-1"
+                                >✕</button>
+                            </div>
+
+                            {/* Mode Switcher */}
+                            <div className="grid grid-cols-2 gap-2 text-xs">
+                                <button
+                                    type="button"
+                                    disabled={adminCancelLoading}
+                                    onClick={() => { setAdminCancelModal({ booking: bk, mode: 'refund' }); setAdminCancelError(''); }}
+                                    className={`py-2 px-3 rounded-xl border font-extrabold cursor-pointer transition ${isRefund ? 'bg-amber-500 text-slate-950 border-amber-500' : subBg
+                                        }`}
+                                >
+                                    Cancel & Refund
+                                </button>
+                                <button
+                                    type="button"
+                                    disabled={adminCancelLoading}
+                                    onClick={() => { setAdminCancelModal({ booking: bk, mode: 'no_refund' }); setAdminCancelError(''); }}
+                                    className={`py-2 px-3 rounded-xl border font-extrabold cursor-pointer transition ${!isRefund ? 'bg-rose-600 text-white border-rose-600' : subBg
+                                        }`}
+                                >
+                                    Cancel Without Refund
+                                </button>
+                            </div>
+
+                            <div className={`rounded-xl p-3 border text-xs space-y-1.5 ${subBg}`}>
+                                <div className="flex justify-between"><span>Hatchery:</span><b>{bk.batch?.realName || '-'}</b></div>
+                                <div className="flex justify-between"><span>Stock to Restore:</span><b>{(bk.quantity || 0).toLocaleString('en-IN')} PL</b></div>
+                                <div className="flex justify-between">
+                                    <span>Paid Amount:</span>
+                                    <b className={isRefund ? 'text-emerald-500' : 'text-rose-500'}>₹{(bk.tokenAdvance || 0).toLocaleString('en-IN')}</b>
+                                </div>
+                                {isRefund && (
+                                    <div className="pt-1.5 border-t border-slate-500/20 text-[11px]">
+                                        {rzpPids.length > 0 ? (
+                                            <p className="text-emerald-500 font-bold">
+                                                ✓ Razorpay Payment Detected: <span className="font-mono">{rzpPids.join(', ')}</span> — Full instant refund (optimum speed) will be triggered to buyer&apos;s original payment source immediately.
+                                            </p>
+                                        ) : (
+                                            <p className="text-amber-500 font-bold">
+                                                ⚠️ No Razorpay Payment ID (pay_...) found on this booking. Instant API refund requires a Razorpay payment ID.
+                                            </p>
+                                        )}
+                                    </div>
+                                )}
+                            </div>
+
+                            <div className="space-y-1.5 text-xs">
+                                <label className="font-bold block">Cancellation Reason (shown to buyer in notification)</label>
+                                <textarea
+                                    rows={2}
+                                    value={adminCancelReason}
+                                    onChange={(e) => setAdminCancelReason(e.target.value)}
+                                    placeholder={isRefund ? 'e.g. Hatchery stock issue — full refund initiated' : 'e.g. Buyer no-show / policy violation'}
+                                    className={`w-full border rounded-xl px-3 py-2 text-xs resize-none ${inputCls}`}
+                                />
+                            </div>
+
+                            {adminCancelError && (
+                                <div className="p-2.5 rounded-xl border border-rose-500/40 bg-rose-500/10 text-rose-500 text-xs font-bold">
+                                    {adminCancelError}
+                                </div>
+                            )}
+
+                            <div className="grid grid-cols-2 gap-2 pt-1 text-xs">
+                                <button
+                                    type="button"
+                                    disabled={adminCancelLoading}
+                                    onClick={() => setAdminCancelModal(null)}
+                                    className={`py-2.5 rounded-xl border font-bold cursor-pointer ${subBg}`}
+                                >
+                                    Back
+                                </button>
+                                <button
+                                    type="button"
+                                    disabled={adminCancelLoading || (isRefund && rzpPids.length === 0)}
+                                    onClick={executeAdminCancelBooking}
+                                    className={`py-2.5 rounded-xl font-extrabold text-white disabled:opacity-50 cursor-pointer ${isRefund ? 'bg-amber-600 hover:bg-amber-700' : 'bg-rose-600 hover:bg-rose-700'
+                                        }`}
+                                >
+                                    {adminCancelLoading
+                                        ? (isRefund ? 'Refunding...' : 'Cancelling...')
+                                        : (isRefund ? 'Confirm Cancel & Refund' : 'Confirm Cancel (No Refund)')}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                );
+            })()}
+
             {pauseReasonBatch && (
                 <div data-aqm-modal="true"
                     className="fixed inset-0 overscroll-contain bg-slate-950/80 backdrop-blur-xs z-[70] flex items-center justify-center p-4"
