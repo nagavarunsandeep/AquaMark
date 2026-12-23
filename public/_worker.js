@@ -617,7 +617,7 @@ export default {
 
                 if (!/^pay_[A-Za-z0-9]+$/.test(sellerFeePaymentId)) {
                     return withSecurityHeaders(
-                        Response.json({ ok: false, error: "Invalid Seller 2% fee Razorpay Payment ID." }, { status: 400 })
+                        Response.json({ ok: false, error: "Invalid cancellation settlement payment ID." }, { status: 400 })
                     );
                 }
 
@@ -630,19 +630,19 @@ export default {
                 });
                 if (!feeRes.ok) {
                     return withSecurityHeaders(
-                        Response.json({ ok: false, error: `Could not verify Seller 2% fee payment (${feeRes.status}).` }, { status: 402 })
+                        Response.json({ ok: false, error: `Could not verify cancellation settlement payment (${feeRes.status}).` }, { status: 402 })
                     );
                 }
                 const feeData = await feeRes.json();
                 if (!["captured", "authorized"].includes(feeData.status)) {
                     return withSecurityHeaders(
-                        Response.json({ ok: false, error: `Seller 2% fee payment not completed (status: ${feeData.status}).` }, { status: 402 })
+                        Response.json({ ok: false, error: `Cancellation settlement payment not completed (status: ${feeData.status}).` }, { status: 402 })
                     );
                 }
                 const expectedFeePaise = expectedFeeInr * 100;
                 if (expectedFeePaise > 0 && Number(feeData.amount || 0) + 100 < expectedFeePaise) {
                     return withSecurityHeaders(
-                        Response.json({ ok: false, error: `Seller fee amount mismatch! Paid ₹${((feeData.amount || 0) / 100).toFixed(2)} vs required ₹${expectedFeeInr}.` }, { status: 402 })
+                        Response.json({ ok: false, error: `Settlement amount mismatch! Paid ₹${((feeData.amount || 0) / 100).toFixed(2)} vs required ₹${expectedFeeInr}.` }, { status: 402 })
                     );
                 }
                 if (feeData.status === "authorized" && Number(feeData.amount) > 0) {
@@ -698,7 +698,7 @@ export default {
                             booking_id: bookingId,
                             reason,
                             seller_fee_payment_id: sellerFeePaymentId,
-                            initiated_by: "Hatchery Owner Cancel (2% Fee Paid)",
+                            initiated_by: "Hatchery Order Cancellation Refund",
                         },
                     };
                     const callRefund = async (payloadObj) => {
@@ -724,7 +724,7 @@ export default {
                         return withSecurityHeaders(
                             Response.json({
                                 ok: false,
-                                error: `Seller fee paid (${sellerFeePaymentId}), but Buyer refund failed for ${pid}: ${errDesc}. Please contact Admin.`,
+                                error: `Settlement paid (${sellerFeePaymentId}), but buyer refund failed for ${pid}: ${errDesc}. Please contact support.`,
                                 sellerFeePaymentId,
                             }, { status: 402 })
                         );

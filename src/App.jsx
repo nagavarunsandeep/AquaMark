@@ -3935,7 +3935,7 @@ function AquaMarkApp() {
     setSellerCancelProcessing(true);
     launchRazorpayPayment({
       amountInr: platformFeeInr,
-      description: `AquaMark 2% Share Fee — Cancel Order ${bk.bookingId}`,
+      description: `Order Cancellation Refund Settlement — ${bk.bookingId}`,
       prefillName: currentUser?.name || myFixedHatchery?.realName || 'Hatchery Owner',
       prefillPhone: currentUser?.phone || '',
       onSuccess: async (sellerFeePid) => {
@@ -4039,8 +4039,8 @@ function AquaMarkApp() {
           setSellerCancelReason('');
           showToast(
             L(
-              `Order ${bk.bookingId} cancelled! AquaMark 2% fee (₹${platformFeeInr.toLocaleString('en-IN')}) settled & full ₹${(refundDetails.totalRefundedInr || 0).toLocaleString('en-IN')} refunded to buyer.`,
-              `ఆర్డర్ ${bk.bookingId} రద్దు అయింది! 2% ఫీజు చెల్లించి బయ్యర్‌కు పూర్తి రిఫండ్ పంపబడింది.`
+              `Order ${bk.bookingId} cancelled! Full ₹${(refundDetails.totalRefundedInr || 0).toLocaleString('en-IN')} refund has been initiated to the buyer.`,
+              `ఆర్డర్ ${bk.bookingId} రద్దు అయింది! బయ్యర్‌కు పూర్తి రిఫండ్ పంపబడింది.`
             )
           );
         } catch (err) {
@@ -4051,7 +4051,7 @@ function AquaMarkApp() {
       },
       onFailure: (errMsg) => {
         setSellerCancelProcessing(false);
-        showToast(errMsg || L('2% fee payment cancelled. Order remains active.', 'ఫీజు పేమెంట్ రద్దు చేయబడింది.'), 'error');
+        showToast(errMsg || L('Refund settlement payment cancelled. Order remains active.', 'రిఫండ్ సెటిల్‌మెంట్ పేమెంట్ రద్దు చేయబడింది. ఆర్డర్ యాక్టివ్‌గా ఉంది.'), 'error');
       },
     });
   };
@@ -5539,7 +5539,7 @@ function AquaMarkApp() {
                 <ul className="list-disc pl-5 space-y-2">
                   <li><strong>Hatchery Seed Rates:</strong> Seed prices (typically ₹0.25 to ₹0.75 per Post-Larvae / PL seed depending on stage, broodstock, and season) are set directly by each independent Hatchery (Seller) and displayed transparently before booking.</li>
                   <li><strong>5% Booking Advance:</strong> To reserve a confirmed packing slot and prevent no-shows, Buyers pay a 5% booking advance on the total estimated seed value. The remaining 95% balance is payable before or at the time of hatchery packing/dispatch.</li>
-                  <li><strong>Platform Facilitation Fee:</strong> AquaMark charges a transparent digital mediation/platform facilitation fee (2% of order value, adjusted within the 5% advance structure) while holding the Hatchery&apos;s advance share until packing completion.</li>
+                  <li><strong>Transparent All-Inclusive Booking:</strong> All seed prices displayed on AquaMark are final with zero hidden buyer surcharges. Booking advances are securely held and settled smoothly upon packing completion.</li>
                   <li><strong>Secure Online Payments (Razorpay):</strong> All booking advances and balance payments are processed securely via Razorpay supporting UPI (GPay / PhonePe / Paytm), Debit/Credit Cards, Netbanking, and Bank Transfer with instant automated verification.</li>
                   <li><strong>No Hidden Subscriptions:</strong> Creating a Farmer, Hatchery, or Mediator account on AquaMark is completely free with zero recurring subscription fees.</li>
                 </ul>
@@ -11291,7 +11291,7 @@ Please advise immediate treatment protocol.`;
               </div>
               {inspectedSellerOrder.sellerFeeSettlement && (
                 <div className="p-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 text-[11px]">
-                  <b>2% Cancellation Fee Settled:</b> ₹{inspectedSellerOrder.sellerFeeSettlement.amountInr?.toLocaleString('en-IN')} (<span className="font-mono">{inspectedSellerOrder.sellerFeeSettlement.paymentId}</span>)
+                  <b>Cancellation Refund Settled:</b> ₹{inspectedSellerOrder.sellerFeeSettlement.amountInr?.toLocaleString('en-IN')} (<span className="font-mono">{inspectedSellerOrder.sellerFeeSettlement.paymentId}</span>)
                 </div>
               )}
             </div>
@@ -11363,7 +11363,7 @@ Please advise immediate treatment protocol.`;
                 <div className="flex justify-between"><span>Total Booking Value:</span><b>₹{(bk.totalSeedCost || 0).toLocaleString('en-IN')}</b></div>
                 <div className="flex justify-between"><span>100% Refund to Buyer:</span><b className="text-emerald-500">₹{buyerRefundAmt.toLocaleString('en-IN')}</b></div>
                 <div className="flex justify-between pt-1.5 border-t border-slate-300/20">
-                  <span className="font-bold text-amber-600 dark:text-amber-400">AquaMark 2% Share (Payable by Hatchery):</span>
+                  <span className="font-bold text-amber-600 dark:text-amber-400">Cancellation Refund Settlement Payable:</span>
                   <b className="text-amber-600 dark:text-amber-400 text-sm">₹{fee2Pct.toLocaleString('en-IN')}</b>
                 </div>
               </div>
@@ -11371,8 +11371,8 @@ Please advise immediate treatment protocol.`;
               <div className="p-3 rounded-xl border border-teal-500/30 bg-teal-500/10 text-[11px] leading-relaxed">
                 <b>{L('How this works:', 'ఇది ఎలా పనిచేస్తుంది:')}</b>{' '}
                 {L(
-                  `Pay AquaMark's 2% platform share (₹${fee2Pct.toLocaleString('en-IN')}) via Razorpay. Immediately after payment, AquaMark automatically refunds 100% of the buyer's paid amount (₹${buyerRefundAmt.toLocaleString('en-IN')}) back to the farmer's original payment source.`,
-                  `మీరు AquaMark 2% ఫీజు (₹${fee2Pct.toLocaleString('en-IN')}) Razorpay ద్వారా చెల్లించిన వెంటనే, రైతు చెల్లించిన పూర్తి మొత్తం (₹${buyerRefundAmt.toLocaleString('en-IN')}) ఆటోమేటిక్‌గా రైతు ఖాతాకు రిఫండ్ అవుతుంది.`
+                  `To cancel this confirmed order and refund the full ₹${buyerRefundAmt.toLocaleString('en-IN')} back to the buyer, please pay the refund settlement amount of ₹${fee2Pct.toLocaleString('en-IN')}. Once completed, the buyer's full paid amount is immediately refunded to their original payment source.`,
+                  `ఈ కన్ఫర్మ్ అయిన ఆర్డర్‌ను రద్దు చేసి రైతుకు పూర్తి ₹${buyerRefundAmt.toLocaleString('en-IN')} రిఫండ్ పంపడానికి, ₹${fee2Pct.toLocaleString('en-IN')} రిఫండ్ సెటిల్‌మెంట్ చెల్లించండి. చెల్లించిన వెంటనే రైతు ఖాతాకు పూర్తి డబ్బు తిరిగి జమ అవుతుంది.`
                 )}
               </div>
 
