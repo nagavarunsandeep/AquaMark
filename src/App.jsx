@@ -2290,10 +2290,11 @@ function AquaMarkApp() {
   const showToast = (msg, explicitType) => {
     if (!msg) return;
     const text = String(msg);
-    const isErr = explicitType === 'error' || (!explicitType && /(wrong|invalid|error|fail|cancel|not registered|incorrect|minimum|unavailable|please enter|please verify|already registered|not found|not supported|unable|denied|expired|తప్పు|రద్దు|విఫల|దయచేసి|సరిపోల|కనీస|లేవు|లేదు|దొరకలేదు)/i.test(text));
-    setToast({ msg: text, type: isErr ? 'error' : 'success' });
+    const isErr = explicitType === 'error' || (!explicitType && /(no account|sign up first|must be at least|please |enter your|no active|no bookings|logged out|flagged|not a pcr|could not|cannot |can't |not available|wrong|invalid|error|fail|cancel|not registered|incorrect|minimum|unavailable|already registered|not found|not supported|unable|denied|expired|⚠️|తప్పు|రద్దు|విఫల|దయచేసి|సరిపోల|కనీస|లేవు|లేదు|దొరకలేదు|రిజిస్టర్ కాలేదు|ఇప్పటికే రిజిస్టర్|ముందుగా|నమోదు చేయండి|ఇవ్వండి|ఎంటర్ చేయండి|అందుబాటులో లేదు|అప్‌లోడ్ చేయండి)/i.test(text));
+    const finalType = explicitType || (isErr ? 'error' : 'success');
+    setToast({ msg: text, type: finalType });
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = setTimeout(() => setToast(null), isErr ? 5200 : 4000);
+    toastTimerRef.current = setTimeout(() => setToast(null), finalType === 'error' ? 5200 : 4000);
   };
 
   // Auto-surface inline modal/payment/password errors in the prominent floating popup
@@ -2332,7 +2333,7 @@ function AquaMarkApp() {
       return;
     }
     if ((loginPassword || '').trim().length < 6) {
-      showToast(t.toasts.passwordShort);
+      showToast(t.toasts.passwordShort, 'error');
       return;
     }
 
@@ -2352,14 +2353,14 @@ function AquaMarkApp() {
         } catch { }
       }
       if (!foundRec) {
-        showToast(t.toasts.notRegistered);
+        showToast(t.toasts.notRegistered, 'error');
         return;
       }
       resolvedExisting = foundRec;
       cleanPhone = String(foundRec.phone || cleanPhone).replace(/\D/g, '').slice(-10);
     } else {
       if (cleanPhone.length !== 10) {
-        showToast(t.toasts.invalidPhone);
+        showToast(t.toasts.invalidPhone, 'error');
         return;
       }
       roleKey = getUserKey(cleanPhone, loginRole);
@@ -2661,7 +2662,7 @@ function AquaMarkApp() {
     } else {
       cleanPhone = rawId.replace(/\D/g, '').slice(-10);
       if (cleanPhone.length !== 10) {
-        showToast(t.toasts.invalidPhone);
+        showToast(t.toasts.invalidPhone, 'error');
         return;
       }
       roleKey = getUserKey(cleanPhone, loginRole);
@@ -2678,12 +2679,12 @@ function AquaMarkApp() {
       } catch { }
     }
     if (!found) {
-      showToast(t.toasts.notRegistered);
+      showToast(t.toasts.notRegistered, 'error');
       return;
     }
     const passwordOk = await verifyPasswordPbkdf2(loginPassword.trim(), found.password);
     if (!passwordOk) {
-      showToast(t.toasts.wrongPassword);
+      showToast(t.toasts.wrongPassword, 'error');
       return;
     }
 
@@ -3095,7 +3096,7 @@ function AquaMarkApp() {
     const roleKey = getUserKey(currentUser.phone, currentUser.role);
     const record = registeredUsers[roleKey];
     if (record && record.password && !(await verifyPasswordPbkdf2(deleteConfirmPassword.trim(), record.password))) {
-      showToast(t.toasts.wrongPassword);
+      showToast(t.toasts.wrongPassword, 'error');
       return;
     }
 
@@ -3429,7 +3430,7 @@ function AquaMarkApp() {
     const myHatchery = hatcheryProfiles[currentUser?.phone];
     if (!myHatchery) return;
     if (pcrImages.length === 0) {
-      showToast(t.toasts.uploadPcrFirst);
+      showToast(t.toasts.uploadPcrFirst, 'error');
       return;
     }
 
@@ -3858,7 +3859,7 @@ function AquaMarkApp() {
     e.preventDefault();
     if (!videoRequestTargetBatch) return;
     if ((videoRequestForm.whatsapp || '').replace(/\D/g, '').length !== 10) {
-      showToast(t.toasts.invalidPhone);
+      showToast(t.toasts.invalidPhone, 'error');
       return;
     }
     const reqObj = {
@@ -4017,7 +4018,7 @@ function AquaMarkApp() {
       return;
     }
     if ((addDepositMethod === 'DIRECT_UPI' || addDepositMethod === 'BANK_TO_BANK') && !addDepositUtr.trim()) {
-      showToast(t.toasts.enterUtr);
+      showToast(t.toasts.enterUtr, 'error');
       return;
     }
     if (addDepositMethod === 'RAZORPAY') {
@@ -4025,7 +4026,7 @@ function AquaMarkApp() {
         amountInr: amt,
         description: L(`Hatchery Deposit Top-up (₹${amt.toLocaleString('en-IN')})`, `హేచరీ డిపాజిట్ టాప్-అప్ (₹${amt.toLocaleString('en-IN')})`),
         onSuccess: (rzpId) => finalizeAddHatcheryDepositMoney(amt, rzpId),
-        onFailure: (msg) => showToast(msg)
+        onFailure: (msg) => showToast(msg, 'error')
       });
       return;
     }
@@ -4216,7 +4217,7 @@ function AquaMarkApp() {
         prefillName: liveBk.farmerName,
         prefillPhone: liveBk.farmerPhone,
         onSuccess: (rzpId) => finalizeBuyerPayRemaining(liveBk, rzpId, payNow),
-        onFailure: (msg) => { setPayRemainingError(msg); showToast(msg); }
+        onFailure: (msg) => { setPayRemainingError(msg); showToast(msg, 'error'); }
       });
       return;
     }
@@ -4484,7 +4485,7 @@ function AquaMarkApp() {
   const handleAddBrokerFarmer = async (e) => {
     e.preventDefault();
     if ((newFarmer.phone || '').replace(/\D/g, '').length !== 10) {
-      showToast(t.toasts.invalidPhone);
+      showToast(t.toasts.invalidPhone, 'error');
       return;
     }
     const lockDate = new Date();
@@ -5271,7 +5272,7 @@ function AquaMarkApp() {
             ))}
           </div>
 
-          <div key={activePolicyPage} className="p-5 overflow-y-auto space-y-3.5 text-xs sm:text-[13px] leading-relaxed flex-1 min-h-0 select-text">
+          <div key={activePolicyPage} className="p-5 overflow-y-auto overscroll-contain [transform:translateZ(0)] space-y-3.5 text-xs sm:text-[13px] leading-relaxed flex-1 min-h-0 select-text">
             {activePolicyPage === 'about' && (
               <>
                 <h4 className="font-extrabold text-sm sm:text-base text-teal-600">About AquaMark</h4>
@@ -5470,10 +5471,10 @@ function AquaMarkApp() {
                                   <div className="flex items-center gap-1.5">
                                     <span
                                       className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${isResolved
-                                        ? 'bg-emerald-500/15 text-emerald-600'
-                                        : phoneUnlocked
-                                          ? 'bg-rose-500/15 text-rose-600'
-                                          : 'bg-amber-500/15 text-amber-600'
+                                          ? 'bg-emerald-500/15 text-emerald-600'
+                                          : phoneUnlocked
+                                            ? 'bg-rose-500/15 text-rose-600'
+                                            : 'bg-amber-500/15 text-amber-600'
                                         }`}
                                     >
                                       {isResolved ? 'RESOLVED' : phoneUnlocked ? 'ESCALATED • PHONE UNLOCKED' : 'OPEN • EMAIL SUPPORT'}
@@ -5585,10 +5586,10 @@ function AquaMarkApp() {
       <div
         role="alert"
         className={`fixed bottom-5 left-1/2 -translate-x-1/2 sm:left-auto sm:translate-x-0 sm:right-6 sm:bottom-6 z-[10000] w-[calc(100vw-2rem)] max-w-sm sm:w-auto sm:min-w-[300px] sm:max-w-md px-4 py-3.5 rounded-2xl shadow-2xl border-2 flex items-start gap-3 transition-all ${isErr
-          ? 'bg-rose-950/95 text-rose-50 border-rose-500 ring-4 ring-rose-500/25'
-          : isInfo
-            ? 'bg-slate-900/95 text-slate-100 border-teal-500 ring-4 ring-teal-500/20'
-            : 'bg-slate-900/95 text-white border-emerald-500 ring-4 ring-emerald-500/20'
+            ? 'bg-rose-950/95 text-rose-50 border-rose-500 ring-4 ring-rose-500/25'
+            : isInfo
+              ? 'bg-slate-900/95 text-slate-100 border-teal-500 ring-4 ring-teal-500/20'
+              : 'bg-slate-900/95 text-white border-emerald-500 ring-4 ring-emerald-500/20'
           }`}
       >
         <div className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${isErr ? 'bg-rose-500/25 text-rose-300' : isInfo ? 'bg-teal-500/25 text-teal-300' : 'bg-emerald-500/20 text-emerald-300'
@@ -6983,8 +6984,8 @@ function AquaMarkApp() {
                             type="button"
                             onClick={() => setBookingStatusFilter(tab.id)}
                             className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition cursor-pointer ${bookingStatusFilter === tab.id
-                              ? 'bg-teal-600 text-white border-teal-600'
-                              : `${subCardBg} opacity-80 hover:opacity-100`
+                                ? 'bg-teal-600 text-white border-teal-600'
+                                : `${subCardBg} opacity-80 hover:opacity-100`
                               }`}
                           >
                             {tab.label} ({tab.count})
@@ -8379,8 +8380,8 @@ Please advise immediate treatment protocol.`;
                                   type="button"
                                   onClick={() => setSellerBatchFilter(st.id)}
                                   className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition cursor-pointer ${sellerBatchFilter === st.id
-                                    ? 'bg-teal-600 text-white border-teal-600'
-                                    : `${subCardBg} opacity-80 hover:opacity-100`
+                                      ? 'bg-teal-600 text-white border-teal-600'
+                                      : `${subCardBg} opacity-80 hover:opacity-100`
                                     }`}
                                 >
                                   {st.label} ({st.cnt})
@@ -10226,7 +10227,7 @@ Please advise immediate treatment protocol.`;
               ))}
             </div>
 
-            <div key={selectedMarketZone} className="p-4 sm:p-5 overflow-y-auto flex-1 min-h-0 space-y-4 text-xs">
+            <div key={selectedMarketZone} className="p-4 sm:p-5 overflow-y-auto overscroll-contain [transform:translateZ(0)] flex-1 min-h-0 space-y-4 text-xs">
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <span className="font-extrabold text-sm text-teal-600">{activeMarketZone?.name}</span>
@@ -10276,18 +10277,18 @@ Please advise immediate treatment protocol.`;
                       <span className="font-extrabold text-xs text-teal-500 inline-flex items-center gap-1.5">
                         <Calculator className="w-4 h-4" /> {L('Direct Seed / Harvest Calculator', 'డైరెక్ట్ సీడ్ / దిగుబడి కాలిక్యులేటర్')}
                       </span>
-                      <div className="inline-flex rounded-lg border border-slate-400/30 overflow-hidden text-[10px] font-bold">
+                      <div className="inline-flex items-center gap-1 p-0.5 rounded-xl border border-slate-400/30 text-[10px] font-bold shrink-0">
                         <button
                           type="button"
                           onClick={() => setRateModalCalc(prev => ({ ...prev, mode: 'seed' }))}
-                          className={`px-2.5 py-1 cursor-pointer ${rateModalCalc.mode === 'seed' ? 'bg-teal-600 text-white' : 'opacity-75'}`}
+                          className={`px-2.5 py-1 rounded-lg cursor-pointer transition-colors ${rateModalCalc.mode === 'seed' ? 'bg-teal-600 text-white shadow-xs' : 'opacity-75 hover:opacity-100'}`}
                         >
                           {L('By Seed (Lakhs)', 'సీడ్ (లక్షల్లో)')}
                         </button>
                         <button
                           type="button"
                           onClick={() => setRateModalCalc(prev => ({ ...prev, mode: 'kg' }))}
-                          className={`px-2.5 py-1 cursor-pointer ${rateModalCalc.mode === 'kg' ? 'bg-teal-600 text-white' : 'opacity-75'}`}
+                          className={`px-2.5 py-1 rounded-lg cursor-pointer transition-colors ${rateModalCalc.mode === 'kg' ? 'bg-teal-600 text-white shadow-xs' : 'opacity-75 hover:opacity-100'}`}
                         >
                           {L('By Weight (Kg)', 'బరువు (కేజీల్లో)')}
                         </button>
@@ -10627,8 +10628,8 @@ Please advise immediate treatment protocol.`;
                     type="button"
                     onClick={() => setVideoReqFilter(tab.id)}
                     className={`px-3 py-1 rounded-full text-[11px] font-bold border transition cursor-pointer ${videoReqFilter === tab.id
-                      ? 'bg-teal-600 text-white border-teal-600'
-                      : `${subCardBg} opacity-80 hover:opacity-100`
+                        ? 'bg-teal-600 text-white border-teal-600'
+                        : `${subCardBg} opacity-80 hover:opacity-100`
                       }`}
                   >
                     {tab.label} ({tab.cnt})
@@ -10637,7 +10638,7 @@ Please advise immediate treatment protocol.`;
               </div>
 
               {/* INTERNAL SCROLLABLE REQUESTS LIST ONLY */}
-              <div className="flex-1 min-h-0 overflow-y-auto pr-1 space-y-3">
+              <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain [transform:translateZ(0)] pr-1 space-y-3">
                 {filteredVideoReqs.length === 0 ? (
                   <p className="text-xs opacity-60 py-8 text-center">
                     {myLiveVideoReqs.length === 0
@@ -10678,8 +10679,8 @@ Please advise immediate treatment protocol.`;
                             type="button"
                             onClick={() => handleToggleVideoRequestStatus(req.id)}
                             className={`flex-1 sm:flex-none justify-center font-bold text-[11px] sm:text-xs px-3 py-2 rounded-xl border inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${isDone
-                              ? 'border-amber-500/40 bg-amber-500/10 text-amber-500 hover:bg-amber-500/20'
-                              : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-500 hover:bg-emerald-500/20'
+                                ? 'border-amber-500/40 bg-amber-500/10 text-amber-500 hover:bg-amber-500/20'
+                                : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-500 hover:bg-emerald-500/20'
                               }`}
                           >
                             <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
@@ -10893,8 +10894,8 @@ Please advise immediate treatment protocol.`;
                     }
                   }}
                   className={`flex-1 sm:flex-initial text-xs font-extrabold px-4 py-2.5 rounded-xl inline-flex items-center justify-center gap-1.5 transition ${canConfirmCancel
-                    ? 'bg-rose-600 hover:bg-rose-700 text-white cursor-pointer'
-                    : 'bg-rose-500/20 text-rose-400/70 border border-rose-500/20 cursor-not-allowed'
+                      ? 'bg-rose-600 hover:bg-rose-700 text-white cursor-pointer'
+                      : 'bg-rose-500/20 text-rose-400/70 border border-rose-500/20 cursor-not-allowed'
                     }`}
                 >
                   <XCircle className="w-3.5 h-3.5" />
@@ -11025,7 +11026,7 @@ Please advise immediate treatment protocol.`;
 
         return (
           <div className="fixed inset-0 bg-slate-950/75 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-            <div className={`rounded-2xl max-w-2xl w-full p-6 shadow-2xl border space-y-4 max-h-[90vh] overflow-y-auto ${cardBg}`}>
+            <div className={`rounded-2xl max-w-2xl w-full p-6 shadow-2xl border space-y-4 max-h-[90vh] overflow-y-auto overscroll-contain [transform:translateZ(0)] ${cardBg}`}>
               <div className="flex items-center justify-between border-b border-slate-300/30 pb-3">
                 <div>
                   <div className="flex items-center gap-2">

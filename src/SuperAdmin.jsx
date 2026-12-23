@@ -377,10 +377,11 @@ export default function SuperAdmin() {
     const notify = (msg, explicitType) => {
         if (!msg) return;
         const text = String(msg);
-        const isErr = explicitType === 'error' || (!explicitType && /(fail|error|invalid|wrong|incorrect|locked|unable|missing|not set|denied|cancel)/i.test(text));
-        setToast({ msg: text, type: isErr ? 'error' : 'success' });
+        const isErr = explicitType === 'error' || (!explicitType && /(could not|please |allow popups|fail|error|invalid|wrong|incorrect|auto-locked|unable|missing|not set|denied|cancel)/i.test(text));
+        const finalType = explicitType || (isErr ? 'error' : 'success');
+        setToast({ msg: text, type: finalType });
         if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-        toastTimerRef.current = setTimeout(() => setToast(null), isErr ? 5200 : 3800);
+        toastTimerRef.current = setTimeout(() => setToast(null), finalType === 'error' ? 5200 : 3800);
     };
 
     useEffect(() => {
@@ -519,7 +520,7 @@ export default function SuperAdmin() {
         } catch { /* ignore */ }
         setIsUnlocked(false);
         setAdminPassInput('');
-        notify('Super Admin portal locked.');
+        notify('Super Admin portal locked.', 'success');
     };
 
     const fetchAllData = async (silent = false) => {
