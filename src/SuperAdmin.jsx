@@ -116,6 +116,8 @@ export default function SuperAdmin() {
     const [userBannerMsg, setUserBannerMsg] = useState('');
     const [userBannerPriority, setUserBannerPriority] = useState('warning');
     const [sendingUserBanner, setSendingUserBanner] = useState(false);
+    const [showDirectBannerBox, setShowDirectBannerBox] = useState(false);
+    const [bookingBannerTarget, setBookingBannerTarget] = useState('buyer');
 
     // Broadcast form
     const [broadcastMode, setBroadcastMode] = useState('role'); // 'role' | 'single'
@@ -521,9 +523,35 @@ export default function SuperAdmin() {
         });
     }, [bookingsList, dateRange]);
 
-    const hatcheryProfilesMap = kvStore.hatchery_profiles || {};
-    const brokerProfilesMap = kvStore.broker_profiles || {};
+    const hatcheryProfilesMap = useMemo(() => ({
+        ...(kvStore.hatchery_profiles && typeof kvStore.hatchery_profiles === 'object' ? kvStore.hatchery_profiles : {}),
+        ...(kvStore.hatcheries && typeof kvStore.hatcheries === 'object' ? kvStore.hatcheries : {}),
+    }), [kvStore]);
+    const brokerProfilesMap = useMemo(() => ({
+        ...(kvStore.broker_profiles && typeof kvStore.broker_profiles === 'object' ? kvStore.broker_profiles : {}),
+        ...(kvStore.brokers && typeof kvStore.brokers === 'object' ? kvStore.brokers : {}),
+    }), [kvStore]);
     const liveVideoReqs = Array.isArray(kvStore.live_videos) ? kvStore.live_videos : [];
+
+    const getSellerHatcheryProfile = (u) => {
+        if (!u || u.role !== 'seller') return null;
+        const cleanPh = String(u.phone || '').split('_')[0].replace(/\D/g, '').slice(-10);
+        const prof = hatcheryProfilesMap[cleanPh] || hatcheryProfilesMap[u.phone] || hatcheryProfilesMap[u.rawKey] || null;
+        const matchedBatch = batchesList.find((b) => String(b.ownerPhone || '').replace(/\D/g, '').slice(-10) === cleanPh) || null;
+        const realName = prof?.realName || prof?.hatcheryName || matchedBatch?.realName || prof?.hatcheryCode || matchedBatch?.hatcheryCode || '';
+        const zone = prof?.zone || matchedBatch?.zone || '';
+        const caaLicense = prof?.caaLicense || matchedBatch?.caaLicense || '';
+        const hatcheryCode = prof?.hatcheryCode || matchedBatch?.hatcheryCode || '';
+        if (!realName && !zone && !caaLicense && !hatcheryCode) return null;
+        return { realName, zone, caaLicense, hatcheryCode };
+    };
+
+    const getSellerHatcheryName = (u) => getSellerHatcheryProfile(u)?.realName || '';
+
+    useEffect(() => {
+        setShowDirectBannerBox(false);
+        setBookingBannerTarget('buyer');
+    }, [selectedUser, selectedBooking, selectedBatch]);
 
     // KPI Metrics
     const stats = useMemo(() => {
@@ -738,11 +766,12 @@ export default function SuperAdmin() {
         const matchedBatches = batchesList.filter((b) =>
             `${b.id} ${b.realName} ${b.hatcheryCode} ${b.zone} ${b.species} ${b.ownerPhone}`.toLowerCase().includes(q)
         ).slice(0, 5);
-        const matchedUsers = usersList.filter((u) =>
-            `${u.name} ${u.phone} ${u.role}`.toLowerCase().includes(q)
-        ).slice(0, 5);
+        const matchedUsers = usersList.filter((u) => {
+            const hProf = getSellerHatcheryProfile(u);
+            return `${u.name} ${u.phone} ${u.role} ${hProf?.realName || ''} ${hProf?.hatcheryCode || ''} ${hProf?.zone || ''}`.toLowerCase().includes(q);
+        }).slice(0, 5);
         return { matchedBookings, matchedBatches, matchedUsers, total: matchedBookings.length + matchedBatches.length + matchedUsers.length };
-    }, [globalQuery, bookingsList, batchesList, usersList]);
+    }, [globalQuery, bookingsList, batchesList, usersList, hatcheryProfilesMap]);
 
     // Admin Mutating Actions
     const handleAdminMarkSettled = async (bk) => {
@@ -885,6 +914,151 @@ export default function SuperAdmin() {
         } finally {
             setPauseReasonSaving(false);
         }
+    };
+
+    const renderDirectBannerCollapsible = (targets) => {
+        const validTargets = (targets || []).filter((t) => {
+            const ph = String(t?.phone || '').split('_')[0].replace(/\D/g, '').slice(-10);
+            return ph.length === 10;
+        });
+        if (validTargets.length === 0) return null;
+
+        const selectedTarget =
+            validTargets.length === 1
+                ? validTargets[0]
+                : (validTargets.find((t) => t.key === bookingBannerTarget) || validTargets[0]);
+
+        const selectedPh = String(selectedTarget.phone || '').split('_')[0].replace(/\D/g, '').slice(-10);
+        const allAlerts = Array.isArray(kvStore.admin_user_alerts) ? kvStore.admin_user_alerts : [];
+
+        const activeForTarget = allAlerts.filter((a) => {
+            if (!a || a.active === false) return false;
+            const aPh = String(a.targetPhone || '').split('_')[0].replace(/\D/g, '').slice(-10);
+            return aPh === selectedPh && (!a.targetRole || a.targetRole === 'ALL' || a.targetRole === selectedTarget.role);
+        });
+
+        const totalActiveCount = validTargets.reduce((sum, t) => {
+            const tPh = String(t.phone || '').split('_')[0].replace(/\D/g, '').slice(-10);
+            return sum + allAlerts.filter((a) => {
+                if (!a || a.active === false) return false;
+                const aPh = String(a.targetPhone || '').split('_')[0].replace(/\D/g, '').slice(-10);
+                return aPh === tPh && (!a.targetRole || a.targetRole === 'ALL' || a.targetRole === t.role);
+            }).length;
+        }, 0);
+
+        return (
+            <div className={`rounded-xl border overflow-hidden text-xs ${subBg}`}>
+                <button
+                    type="button"
+                    onClick={() => setShowDirectBannerBox((v) => !v)}
+                    className="w-full px-3 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-teal-500/5 transition cursor-pointer"
+                >
+                    <span className="font-extrabold flex items-center gap-1.5 min-w-0">
+                        <Megaphone className="w-3.5 h-3.5 text-teal-500 shrink-0" />
+                        <span className="truncate">Pin Top Banner to User Portal</span>
+                        {totalActiveCount > 0 && (
+                            <span className="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-500/15 text-amber-500 shrink-0">
+                                {totalActiveCount} Active
+                            </span>
+                        )}
+                    </span>
+                    <span className="inline-flex items-center gap-1 text-[10px] font-bold opacity-70 shrink-0">
+                        {showDirectBannerBox ? 'Hide' : 'Open'}
+                        <ChevronRight className={`w-3.5 h-3.5 transition-transform duration-200 ${showDirectBannerBox ? 'rotate-90' : ''}`} />
+                    </span>
+                </button>
+
+                {showDirectBannerBox && (
+                    <form
+                        onSubmit={(e) => handleSendDirectUserBanner(e, { phone: selectedPh, role: selectedTarget.role, name: selectedTarget.name })}
+                        className="p-3 pt-2.5 border-t border-slate-500/20 space-y-2.5"
+                    >
+                        {validTargets.length > 1 && (
+                            <div className="space-y-1">
+                                <span className="text-[10px] font-extrabold uppercase opacity-65 block">Select Recipient</span>
+                                <div className="flex flex-wrap gap-1.5">
+                                    {validTargets.map((t) => (
+                                        <button
+                                            key={t.key}
+                                            type="button"
+                                            onClick={() => setBookingBannerTarget(t.key)}
+                                            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer ${selectedTarget.key === t.key
+                                                    ? 'bg-teal-600 text-white border-teal-600'
+                                                    : 'border-slate-500/30 opacity-80 hover:opacity-100'
+                                                }`}
+                                        >
+                                            {t.label}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+
+                        <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] opacity-75 truncate">
+                                Target: <b className="opacity-100">{selectedTarget.name || selectedTarget.label}</b> (+91 {selectedPh})
+                            </span>
+                            <select
+                                value={userBannerPriority}
+                                onChange={(e) => setUserBannerPriority(e.target.value)}
+                                className={`border rounded-lg px-2 py-1 text-[11px] font-bold shrink-0 ${inputCls}`}
+                                aria-label="Banner Priority"
+                            >
+                                <option value="info">Info</option>
+                                <option value="warning">Warning</option>
+                                <option value="urgent">Urgent</option>
+                            </select>
+                        </div>
+
+                        <input
+                            type="text"
+                            value={userBannerTitle}
+                            onChange={(e) => setUserBannerTitle(e.target.value)}
+                            placeholder="Banner title (e.g. Verification Notice)"
+                            className={`w-full border rounded-lg px-2.5 py-1.5 text-xs ${inputCls}`}
+                        />
+                        <textarea
+                            rows={2}
+                            value={userBannerMsg}
+                            onChange={(e) => setUserBannerMsg(e.target.value)}
+                            placeholder="Banner message shown at top of this user's dashboard..."
+                            className={`w-full border rounded-lg px-2.5 py-1.5 text-xs resize-none ${inputCls}`}
+                        />
+                        <button
+                            type="submit"
+                            disabled={sendingUserBanner}
+                            className="w-full bg-teal-600 hover:bg-teal-700 disabled:opacity-50 text-white font-bold py-2 rounded-lg text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                            <Send className="w-3.5 h-3.5" /> {sendingUserBanner ? 'Pinning...' : `Pin Banner to ${selectedTarget.shortLabel || 'User'} Dashboard`}
+                        </button>
+
+                        {activeForTarget.length > 0 && (
+                            <div className="pt-2 border-t border-slate-500/20 space-y-1.5">
+                                <span className="text-[10px] font-extrabold uppercase opacity-70 block">
+                                    Active Pinned Banners ({activeForTarget.length})
+                                </span>
+                                {activeForTarget.map((al) => (
+                                    <div key={al.id} className="flex items-start justify-between gap-2 p-2 rounded-lg border border-amber-500/30 bg-amber-500/10 text-[11px]">
+                                        <div className="min-w-0">
+                                            <p className="font-bold truncate">{al.title}</p>
+                                            <p className="opacity-80 break-words">{al.message}</p>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            onClick={() => handleDeleteUserAlert(al.id)}
+                                            className="text-rose-500 hover:text-rose-400 p-1 shrink-0 cursor-pointer"
+                                            title="Remove banner"
+                                        >
+                                            <Trash2 className="w-3.5 h-3.5" />
+                                        </button>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </form>
+                )}
+            </div>
+        );
     };
 
     const handleSendDirectUserBanner = async (e, targetUser) => {
@@ -1387,7 +1561,11 @@ export default function SuperAdmin() {
         const q = userSearch.trim().toLowerCase();
         const list = usersList.filter((u) => {
             if (userRoleFilter !== 'ALL' && u.role !== userRoleFilter) return false;
-            if (q && !`${u.name} ${u.phone} ${u.role}`.toLowerCase().includes(q)) return false;
+            if (q) {
+                const hProf = getSellerHatcheryProfile(u);
+                const hay = `${u.name} ${u.phone} ${u.role} ${hProf?.realName || ''} ${hProf?.hatcheryCode || ''} ${hProf?.zone || ''} ${hProf?.caaLicense || ''}`.toLowerCase();
+                if (!hay.includes(q)) return false;
+            }
             return true;
         });
         const sorted = [...list];
@@ -1410,7 +1588,7 @@ export default function SuperAdmin() {
             return (new Date(b.last_login || 0).getTime() || 0) - (new Date(a.last_login || 0).getTime() || 0);
         });
         return sorted;
-    }, [usersList, userSearch, userRoleFilter, userSort, kvStore]);
+    }, [usersList, userSearch, userRoleFilter, userSort, kvStore, batchesList, hatcheryProfilesMap]);
 
     const filteredBatches = useMemo(() => {
         const q = batchSearch.trim().toLowerCase();
@@ -1760,6 +1938,9 @@ export default function SuperAdmin() {
                                                     className={`w-full text-left p-2 rounded-lg border hover:border-teal-500 cursor-pointer ${cardBg}`}
                                                 >
                                                     <div className="font-bold truncate">{u.name}</div>
+                                                    {u.role === 'seller' && getSellerHatcheryName(u) && (
+                                                        <div className="text-[11px] font-bold text-teal-500 truncate">{getSellerHatcheryName(u)}</div>
+                                                    )}
                                                     <div className="font-mono text-[11px] opacity-70">{u.role} • {String(u.phone || '').replace(/^(buyer|seller|mediator)_/, '')}</div>
                                                 </button>
                                             ))}
@@ -2484,7 +2665,7 @@ export default function SuperAdmin() {
                                     type="text"
                                     value={userSearch}
                                     onChange={(e) => setUserSearch(e.target.value)}
-                                    placeholder="Search user by Name or Mobile..."
+                                    placeholder="Search user by Name, Hatchery Name, or Mobile..."
                                     className={`w-full border rounded-xl pl-9 pr-3 py-2 text-xs ${inputCls}`}
                                 />
                             </div>
@@ -2512,8 +2693,8 @@ export default function SuperAdmin() {
                                     onClick={() =>
                                         exportCsv(
                                             `AquaMark_Users_${new Date().toISOString().slice(0, 10)}.csv`,
-                                            ['Name', 'Phone', 'Role', 'Security', 'Account Created', 'Last Login'],
-                                            filteredUsers.map((u) => [u.name, String(u.phone || '').replace(/^(buyer|seller|mediator)_/, ''), u.role, String(u.password || '').startsWith('pbkdf2_v1$') ? 'PBKDF2 Hashed' : 'Legacy', getUserCreatedIso(u).iso || '', u.last_login || ''])
+                                            ['Name', 'Hatchery Name', 'Phone', 'Role', 'Security', 'Account Created', 'Last Login'],
+                                            filteredUsers.map((u) => [u.name, getSellerHatcheryName(u) || '', String(u.phone || '').replace(/^(buyer|seller|mediator)_/, ''), u.role, String(u.password || '').startsWith('pbkdf2_v1$') ? 'PBKDF2 Hashed' : 'Legacy', getUserCreatedIso(u).iso || '', u.last_login || ''])
                                         )
                                     }
                                     className={`px-3.5 py-2 rounded-xl border text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer ${subBg}`}
@@ -2552,8 +2733,17 @@ export default function SuperAdmin() {
                                         onClick={() => setSelectedUser(u)}
                                         className={`border hover:border-teal-500 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2 text-xs cursor-pointer transition ${subBg}`}
                                     >
-                                        <div>
-                                            <p className="font-extrabold text-sm">{u.name || 'Unnamed User'}</p>
+                                        <div className="min-w-0">
+                                            <p className="font-extrabold text-sm truncate">{u.name || 'Unnamed User'}</p>
+                                            {(() => {
+                                                const hName = getSellerHatcheryName(u);
+                                                if (!hName) return null;
+                                                return (
+                                                    <p className="text-[11px] font-bold text-teal-500 flex items-center gap-1 truncate mt-0.5">
+                                                        <Building2 className="w-3 h-3 shrink-0" /> {hName}
+                                                    </p>
+                                                );
+                                            })()}
                                             <p className="font-mono opacity-75">+91 {cleanPh}</p>
                                             {(() => {
                                                 const createdInfo = getUserCreatedIso(u);
@@ -3200,6 +3390,12 @@ export default function SuperAdmin() {
                             </div>
                         </div>
 
+                        {renderDirectBannerCollapsible([
+                            { key: 'buyer', label: 'Farmer (Buyer)', shortLabel: 'Farmer', phone: selectedBooking.farmerPhone, role: 'buyer', name: selectedBooking.farmerName || 'Farmer' },
+                            { key: 'seller', label: 'Hatchery (Seller)', shortLabel: 'Hatchery', phone: selectedBooking.hatcheryOwnerPhone, role: 'seller', name: selectedBooking.batch?.realName || 'Hatchery' },
+                            ...(selectedBooking.brokerPhone ? [{ key: 'mediator', label: 'Mediator', shortLabel: 'Mediator', phone: selectedBooking.brokerPhone, role: 'mediator', name: selectedBooking.brokerName || 'Mediator' }] : []),
+                        ])}
+
                         <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-500/20 text-xs">
                             <a href={`tel:+91${selectedBooking.farmerPhone}`} className={`py-2 px-3 rounded-xl border font-bold inline-flex items-center justify-center gap-1.5 ${subBg}`}>
                                 <PhoneCall className="w-3.5 h-3.5 text-teal-500" /> Call Farmer
@@ -3258,6 +3454,10 @@ export default function SuperAdmin() {
                                 )}
                             </div>
 
+                            {renderDirectBannerCollapsible([
+                                { key: 'seller', label: 'Hatchery Owner', shortLabel: 'Hatchery', phone: selectedBatch.ownerPhone, role: 'seller', name: selectedBatch.realName || selectedBatch.hatcheryCode || 'Hatchery Owner' },
+                            ])}
+
                             <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-500/20 text-xs">
                                 <button type="button" onClick={() => openWhatsApp(selectedBatch.ownerPhone, `Hello ${selectedBatch.realName}, AquaMark Admin here.`)} className="bg-green-600 text-white py-2 px-3 rounded-xl font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer">
                                     <Send className="w-3.5 h-3.5" /> WhatsApp Owner
@@ -3304,6 +3504,31 @@ export default function SuperAdmin() {
 
                             <div className="text-xs space-y-2">
                                 <div className="flex justify-between py-1 border-b border-slate-500/15"><span>Mobile:</span><b className="font-mono">+91 {cleanPh}</b></div>
+                                {selectedUser.role === 'seller' && (() => {
+                                    const hProf = getSellerHatcheryProfile(selectedUser);
+                                    return (
+                                        <>
+                                            <div className="flex justify-between gap-2 py-1 border-b border-slate-500/15">
+                                                <span>Hatchery Name:</span>
+                                                <b className={`text-right ${hProf?.realName ? 'text-teal-500' : 'opacity-60'}`}>
+                                                    {hProf?.realName || 'Not Registered Yet'}
+                                                </b>
+                                            </div>
+                                            {hProf?.zone && (
+                                                <div className="flex justify-between gap-2 py-1 border-b border-slate-500/15">
+                                                    <span>Coastal Zone:</span>
+                                                    <b className="text-right">{hProf.zone}</b>
+                                                </div>
+                                            )}
+                                            {hProf?.caaLicense && (
+                                                <div className="flex justify-between gap-2 py-1 border-b border-slate-500/15">
+                                                    <span>CAA License:</span>
+                                                    <b className="font-mono text-right">{hProf.caaLicense}</b>
+                                                </div>
+                                            )}
+                                        </>
+                                    );
+                                })()}
                                 <div className="flex justify-between py-1 border-b border-slate-500/15">
                                     <span>Password Security:</span>
                                     <b className={isHashed ? 'text-emerald-500' : 'text-amber-500'}>
@@ -3354,74 +3579,10 @@ export default function SuperAdmin() {
                                 <div className="flex justify-between py-1"><span>Last Login:</span><b>{selectedUser.last_login ? new Date(selectedUser.last_login).toLocaleString('en-IN') : '-'}</b></div>
                             </div>
 
-                            {/* Direct Pinned Top Banner for This User */}
-                            <form onSubmit={(e) => handleSendDirectUserBanner(e, selectedUser)} className={`rounded-xl p-3 border space-y-2.5 text-xs ${subBg}`}>
-                                <div className="flex items-center justify-between gap-2">
-                                    <span className="font-extrabold flex items-center gap-1.5">
-                                        <Megaphone className="w-3.5 h-3.5 text-teal-500" /> Pin Top Banner to User Portal
-                                    </span>
-                                    <select
-                                        value={userBannerPriority}
-                                        onChange={(e) => setUserBannerPriority(e.target.value)}
-                                        className={`border rounded-lg px-2 py-1 text-[11px] font-bold ${inputCls}`}
-                                        aria-label="Banner Priority"
-                                    >
-                                        <option value="info">Info</option>
-                                        <option value="warning">Warning</option>
-                                        <option value="urgent">Urgent</option>
-                                    </select>
-                                </div>
-                                <input
-                                    type="text"
-                                    value={userBannerTitle}
-                                    onChange={(e) => setUserBannerTitle(e.target.value)}
-                                    placeholder="Banner title (e.g. Verification Notice)"
-                                    className={`w-full border rounded-lg px-2.5 py-1.5 text-xs ${inputCls}`}
-                                />
-                                <textarea
-                                    rows={2}
-                                    value={userBannerMsg}
-                                    onChange={(e) => setUserBannerMsg(e.target.value)}
-                                    placeholder="Banner message shown at top of this user's dashboard..."
-                                    className={`w-full border rounded-lg px-2.5 py-1.5 text-xs resize-none ${inputCls}`}
-                                />
-                                <button
-                                    type="submit"
-                                    disabled={sendingUserBanner}
-                                    className="w-full bg-teal-600 hover:bg-teal-700 disabled:opacity-50 text-white font-bold py-2 rounded-lg text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                                >
-                                    <Send className="w-3.5 h-3.5" /> {sendingUserBanner ? 'Pinning...' : 'Pin Banner to User Dashboard'}
-                                </button>
-                                {(() => {
-                                    const activeForUser = (Array.isArray(kvStore.admin_user_alerts) ? kvStore.admin_user_alerts : []).filter((a) => {
-                                        if (!a || a.active === false) return false;
-                                        const aPh = String(a.targetPhone || '').split('_')[0].replace(/\D/g, '').slice(-10);
-                                        return aPh === cleanPh && (!a.targetRole || a.targetRole === 'ALL' || a.targetRole === selectedUser.role);
-                                    });
-                                    if (activeForUser.length === 0) return null;
-                                    return (
-                                        <div className="pt-2 border-t border-slate-500/20 space-y-1.5">
-                                            <span className="text-[10px] font-extrabold uppercase opacity-70 block">Active Pinned Banners ({activeForUser.length})</span>
-                                            {activeForUser.map((al) => (
-                                                <div key={al.id} className="flex items-start justify-between gap-2 p-2 rounded-lg border border-amber-500/30 bg-amber-500/10 text-[11px]">
-                                                    <div className="min-w-0">
-                                                        <p className="font-bold truncate">{al.title}</p>
-                                                        <p className="opacity-80 break-words">{al.message}</p>
-                                                    </div>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => handleDeleteUserAlert(al.id)}
-                                                        className="text-rose-500 hover:text-rose-400 p-1 shrink-0 cursor-pointer"
-                                                        title="Remove banner"
-                                                    >
-                                                        <Trash2 className="w-3.5 h-3.5" />
-                                                    </button>
-                                                </div>
-                                            ))}
-                                        </div>
-                                    );
-                                })()}
-                            </form>
+                            {/* Direct Pinned Top Banner for This User (Collapsible) */}
+                            {renderDirectBannerCollapsible([
+                                { key: selectedUser.role || 'user', label: selectedUser.name || 'User', shortLabel: 'User', phone: selectedUser.phone, role: selectedUser.role || 'ALL', name: selectedUser.name || 'User' },
+                            ])}
 
                             {/* Admin Reset Password Box (Secure PBKDF2-SHA256) */}
                             <div className={`rounded-xl p-3 border space-y-2.5 text-xs ${subBg}`}>
