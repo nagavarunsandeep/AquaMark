@@ -90,74 +90,6 @@ export default function SuperAdmin() {
     const [batchesList, setBatchesList] = useState([]);
     const [bookingsList, setBookingsList] = useState([]);
     const [kvStore, setKvStore] = useState({});
-    // Live Market Rates Desk State (app_kv_store key: 'market_rates')
-    const DEFAULT_ADMIN_MARKET_ZONES = {
-        ap_bhimavaram: { id: 'ap_bhimavaram', name: 'Andhra (Bhimavaram)', state: 'Andhra Pradesh', rates: { '20': 610, '30': 510, '40': 450, '50': 405, '60': 370, '70': 340, '80': 310, '90': 290, '100': 280 } },
-        ap_nellore: { id: 'ap_nellore', name: 'Andhra (Nellore)', state: 'Andhra Pradesh', rates: { '20': 615, '30': 515, '40': 455, '50': 410, '60': 375, '70': 345, '80': 315, '90': 295, '100': 285 } },
-        ap_kakinada: { id: 'ap_kakinada', name: 'Andhra (Kakinada)', state: 'Andhra Pradesh', rates: { '20': 605, '30': 505, '40': 445, '50': 400, '60': 365, '70': 335, '80': 305, '90': 285, '100': 275 } },
-        tn_chennai: { id: 'tn_chennai', name: 'Tamil Nadu (Chennai)', state: 'Tamil Nadu', rates: { '20': 620, '30': 520, '40': 460, '50': 415, '60': 380, '70': 350, '80': 320, '90': 300, '100': 290 } },
-        od_balasore: { id: 'od_balasore', name: 'Odisha (Balasore)', state: 'Odisha', rates: { '20': 595, '30': 495, '40': 435, '50': 390, '60': 355, '70': 325, '80': 295, '90': 275, '100': 265 } },
-        gj_surat: { id: 'gj_surat', name: 'Gujarat (Surat)', state: 'Gujarat', rates: { '20': 600, '30': 500, '40': 440, '50': 395, '60': 360, '70': 330, '80': 300, '90': 280, '100': 270 } },
-        wb_contai: { id: 'wb_contai', name: 'West Bengal (Contai)', state: 'West Bengal', rates: { '20': 595, '30': 495, '40': 435, '50': 390, '60': 355, '70': 325, '80': 295, '90': 275, '100': 265 } }
-    };
-    const [adminRatesDraft, setAdminRatesDraft] = useState(null);
-    const [adminRatesZone, setAdminRatesZone] = useState('ap_bhimavaram');
-    const [ratesSyncing, setRatesSyncing] = useState(false);
-
-    const handleSyncLiveMarketRates = async () => {
-        setRatesSyncing(true);
-        try {
-            const res = await fetch('/api/live-market-rates?refresh=1');
-            const data = await res.json();
-            if (data?.ok && data?.zones) {
-                setAdminRatesDraft({
-                    updatedDate: data.updatedDate || new Date().toISOString().slice(0, 10),
-                    source: data.source || 'Live Daily Feed',
-                    zones: data.zones
-                });
-                notify('Synced fresh daily rates from live feed! Review & click Publish.');
-            } else {
-                notify('Could not fetch live feed; edit rates manually below.');
-            }
-        } catch {
-            notify('Live feed fetch failed (offline or local dev). Edit manually below.');
-        } finally {
-            setRatesSyncing(false);
-        }
-    };
-
-    const handlePublishMarketRates = async () => {
-        const draft = adminRatesDraft || kvStore.market_rates || {
-            updatedDate: new Date().toISOString().slice(0, 10),
-            source: 'AquaMark Admin Desk',
-            zones: DEFAULT_ADMIN_MARKET_ZONES
-        };
-        const payload = {
-            ...draft,
-            updatedDate: new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10),
-            updatedAt: new Date().toISOString(),
-            source: draft.source || 'AquaMark Admin Verified'
-        };
-        setRatesSyncing(true);
-        try {
-            const { error } = await supabase.from('app_kv_store').upsert({
-                key: 'market_rates',
-                value: payload,
-                updated_at: new Date().toISOString()
-            });
-            if (error) throw error;
-            setKvStore((prev) => ({ ...prev, market_rates: payload }));
-            setAdminRatesDraft(payload);
-            notify('Live multi-zone market rates published to all users!');
-        } catch (e) {
-            notify(`Publish failed: ${e.message}`);
-        } finally {
-            setRatesSyncing(false);
-        }
-    };
-
-
-
     // Global Omni-Search & Filters
     const [globalQuery, setGlobalQuery] = useState('');
     const [dateRange, setDateRange] = useState('ALL'); // ALL | TODAY | 7D | 30D
@@ -177,6 +109,13 @@ export default function SuperAdmin() {
     const [selectedBooking, setSelectedBooking] = useState(null);
     const [selectedBatch, setSelectedBatch] = useState(null);
     const [selectedUser, setSelectedUser] = useState(null);
+    const [pauseReasonBatch, setPauseReasonBatch] = useState(null);
+    const [pauseReasonText, setPauseReasonText] = useState('');
+    const [pauseReasonSaving, setPauseReasonSaving] = useState(false);
+    const [userBannerTitle, setUserBannerTitle] = useState('');
+    const [userBannerMsg, setUserBannerMsg] = useState('');
+    const [userBannerPriority, setUserBannerPriority] = useState('warning');
+    const [sendingUserBanner, setSendingUserBanner] = useState(false);
 
     // Broadcast form
     const [broadcastMode, setBroadcastMode] = useState('role'); // 'role' | 'single'
@@ -868,16 +807,153 @@ export default function SuperAdmin() {
     };
 
     const handleTogglePauseBatch = async (batch) => {
-        const updated = { ...batch, paused: !batch.paused };
+        // Pausing from Super Admin requires a mandatory reason shown to the Seller
+        if (!batch.paused) {
+            setPauseReasonBatch(batch);
+            setPauseReasonText('');
+            return;
+        }
+        // Resuming clears Admin pause lock
+        const updated = {
+            ...batch,
+            paused: false,
+            pausedByAdmin: false,
+            adminPauseReason: '',
+            adminPausedAt: '',
+        };
         const { error } = await supabase.from('batches').upsert({
             id: updated.id,
             owner_phone: updated.ownerPhone,
             data: updated,
         });
-        if (error) return notify(`Failed to update batch: ${error.message}`);
+        if (error) return notify(`Failed to resume batch: ${error.message}`);
         setBatchesList((prev) => prev.map((b) => (b.id === updated.id ? updated : b)));
         if (selectedBatch?.id === updated.id) setSelectedBatch(updated);
-        notify(updated.paused ? `Batch ${updated.id} paused!` : `Batch ${updated.id} resumed LIVE!`);
+        notify(`Batch ${updated.id} resumed LIVE!`);
+    };
+
+    const handleConfirmAdminPauseBatch = async (e) => {
+        e.preventDefault();
+        if (!pauseReasonBatch) return;
+        const reason = pauseReasonText.trim();
+        if (!reason) return notify('Please enter a reason for pausing this batch.', 'error');
+        setPauseReasonSaving(true);
+        try {
+            const updated = {
+                ...pauseReasonBatch,
+                paused: true,
+                pausedByAdmin: true,
+                adminPauseReason: reason,
+                adminPausedAt: new Date().toISOString(),
+            };
+            const { error } = await supabase.from('batches').upsert({
+                id: updated.id,
+                owner_phone: updated.ownerPhone,
+                data: updated,
+            });
+            if (error) return notify(`Failed to pause batch: ${error.message}`, 'error');
+            setBatchesList((prev) => prev.map((b) => (b.id === updated.id ? updated : b)));
+            if (selectedBatch?.id === updated.id) setSelectedBatch(updated);
+
+            // Push notification to Seller
+            try {
+                const ownerPh = String(updated.ownerPhone || '').replace(/\D/g, '').slice(-10);
+                if (ownerPh.length === 10) {
+                    const { data: freshNotif } = await supabase.from('app_kv_store').select('value').eq('key', 'notifications').maybeSingle();
+                    const prevN = Array.isArray(freshNotif?.value) ? freshNotif.value : (Array.isArray(kvStore.notifications) ? kvStore.notifications : []);
+                    const nowStr = new Date().toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+                    const nextN = [
+                        {
+                            id: `NTF-ADMP-${Date.now()}`,
+                            targetPhone: ownerPh,
+                            targetRole: 'seller',
+                            title: `Batch ${updated.id} Paused by Admin`,
+                            message: `Reason: ${reason}. Only AquaMark Admin can resume this batch.`,
+                            time: nowStr,
+                            read: false,
+                        },
+                        ...prevN,
+                    ].slice(0, 300);
+                    await supabase.from('app_kv_store').upsert({ key: 'notifications', value: nextN, updated_at: new Date().toISOString() });
+                    setKvStore((prev) => ({ ...prev, notifications: nextN }));
+                }
+            } catch { /* ignore */ }
+
+            setPauseReasonBatch(null);
+            setPauseReasonText('');
+            notify(`Batch ${updated.id} paused by Admin with reason.`);
+        } finally {
+            setPauseReasonSaving(false);
+        }
+    };
+
+    const handleSendDirectUserBanner = async (e, targetUser) => {
+        e.preventDefault();
+        if (!targetUser) return;
+        const title = userBannerTitle.trim();
+        const message = userBannerMsg.trim();
+        if (!title || !message) return notify('Please enter both banner title and message.', 'error');
+        const cleanPh = String(targetUser.phone || '').split('_')[0].replace(/\D/g, '').slice(-10);
+        if (cleanPh.length !== 10) return notify('Invalid user mobile number.', 'error');
+
+        setSendingUserBanner(true);
+        try {
+            const nowStr = new Date().toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+            const { data: freshAlertsKv } = await supabase
+                .from('app_kv_store')
+                .select('value')
+                .eq('key', 'admin_user_alerts')
+                .maybeSingle();
+            const existingAlerts = Array.isArray(freshAlertsKv?.value)
+                ? freshAlertsKv.value
+                : (Array.isArray(kvStore.admin_user_alerts) ? kvStore.admin_user_alerts : []);
+
+            const newAlert = {
+                id: `UALERT-${Date.now()}`,
+                targetPhone: cleanPh,
+                targetRole: targetUser.role || 'ALL',
+                title,
+                message,
+                priority: userBannerPriority,
+                createdAt: nowStr,
+                active: true,
+            };
+            const updatedAlerts = [newAlert, ...existingAlerts].slice(0, 100);
+            const { error: uErr } = await supabase.from('app_kv_store').upsert({
+                key: 'admin_user_alerts',
+                value: updatedAlerts,
+                updated_at: new Date().toISOString(),
+            });
+            if (uErr) return notify(`Banner failed: ${uErr.message}`, 'error');
+
+            // Also push matching in-app notification
+            try {
+                const { data: freshNotif } = await supabase.from('app_kv_store').select('value').eq('key', 'notifications').maybeSingle();
+                const prevN = Array.isArray(freshNotif?.value) ? freshNotif.value : (Array.isArray(kvStore.notifications) ? kvStore.notifications : []);
+                const nextN = [
+                    {
+                        id: `NTF-DIR-${Date.now()}`,
+                        targetPhone: cleanPh,
+                        targetRole: targetUser.role || 'ALL',
+                        title,
+                        message,
+                        time: nowStr,
+                        read: false,
+                    },
+                    ...prevN,
+                ].slice(0, 300);
+                await supabase.from('app_kv_store').upsert({ key: 'notifications', value: nextN, updated_at: new Date().toISOString() });
+                setKvStore((prev) => ({ ...prev, admin_user_alerts: updatedAlerts, notifications: nextN }));
+            } catch {
+                setKvStore((prev) => ({ ...prev, admin_user_alerts: updatedAlerts }));
+            }
+
+            setUserBannerTitle('');
+            setUserBannerMsg('');
+            notify(`Banner pinned to ${targetUser.name || cleanPh}'s ${targetUser.role} portal!`);
+        } finally {
+            setSendingUserBanner(false);
+        }
     };
 
     const handleDeleteBatch = async (batch) => {
@@ -1806,7 +1882,6 @@ export default function SuperAdmin() {
                         { id: 'analytics', label: 'Analytics', icon: BarChart3 },
                         { id: 'security', label: `Security (${securityAlerts.length})`, icon: ShieldAlert },
                         { id: 'broadcast', label: 'Broadcast', icon: Megaphone },
-                        { id: 'rates', label: 'Market Rates', icon: TrendingUp },
                         { id: 'support', label: `Support (${(Array.isArray(kvStore.support_tickets) ? kvStore.support_tickets : []).filter((t) => t.status !== 'RESOLVED').length})`, icon: PhoneCall },
                     ].map((tab) => {
                         const Icon = tab.icon;
@@ -2913,94 +2988,6 @@ export default function SuperAdmin() {
             TAB 9: 2-TIER SUPPORT TICKETS & 3-DAY PHONE ESCALATION CONTROL
            ================================================================ */}
 
-                {/* =========================================================
-            TAB: LIVE MULTI-ZONE MARKET RATES MANAGER
-           ========================================================= */}
-                {activeTab === 'rates' && (() => {
-                    const activeData = adminRatesDraft || kvStore.market_rates || {
-                        updatedDate: new Date().toISOString().slice(0, 10),
-                        source: 'Default Benchmark',
-                        zones: DEFAULT_ADMIN_MARKET_ZONES
-                    };
-                    const zonesObj = activeData.zones || DEFAULT_ADMIN_MARKET_ZONES;
-                    const curZone = zonesObj[adminRatesZone] || Object.values(zonesObj)[0];
-                    return (
-                        <div className={`rounded-2xl border p-5 space-y-4 ${cardBg}`}>
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                                <div>
-                                    <h2 className="font-extrabold text-base flex items-center gap-2">
-                                        <TrendingUp className="w-5 h-5 text-emerald-500" /> Daily Multi-Zone Market Rates Desk
-                                    </h2>
-                                    <p className="text-xs opacity-65 mt-0.5">
-                                        Last updated: <b>{activeData.updatedDate}</b> • Source: <b>{activeData.source}</b>
-                                    </p>
-                                </div>
-                                <div className="flex flex-wrap items-center gap-2">
-                                    <button
-                                        type="button"
-                                        disabled={ratesSyncing}
-                                        onClick={handleSyncLiveMarketRates}
-                                        className={`px-3 py-2 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer ${subCardBg}`}
-                                    >
-                                        <RefreshCw className={`w-3.5 h-3.5 text-teal-500 ${ratesSyncing ? 'animate-spin' : ''}`} /> Auto-Fetch Live Rates
-                                    </button>
-                                    <button
-                                        type="button"
-                                        disabled={ratesSyncing}
-                                        onClick={handlePublishMarketRates}
-                                        className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
-                                    >
-                                        <CheckCircle2 className="w-4 h-4" /> Publish Live to All Users
-                                    </button>
-                                </div>
-                            </div>
-
-                            <div className="flex flex-wrap gap-1.5">
-                                {Object.values(zonesObj).map((z) => (
-                                    <button
-                                        key={z.id}
-                                        type="button"
-                                        onClick={() => setAdminRatesZone(z.id)}
-                                        className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer transition ${adminRatesZone === z.id ? 'bg-emerald-600 text-white' : `${subCardBg} border opacity-80 hover:opacity-100`
-                                            }`}
-                                    >
-                                        {z.name}
-                                    </button>
-                                ))}
-                            </div>
-
-                            {curZone && (
-                                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3 text-xs">
-                                    {['20', '30', '40', '50', '60', '70', '80', '90', '100'].map((cnt) => (
-                                        <div key={cnt} className={`p-3 rounded-xl border space-y-1.5 ${subCardBg}`}>
-                                            <label className="text-[11px] font-extrabold opacity-75 block">{cnt} Count (₹/kg)</label>
-                                            <input
-                                                type="number"
-                                                value={curZone.rates?.[cnt] ?? ''}
-                                                onChange={(e) => {
-                                                    const val = e.target.value === '' ? '' : Number(e.target.value);
-                                                    setAdminRatesDraft({
-                                                        ...activeData,
-                                                        source: 'AquaMark Admin Verified',
-                                                        zones: {
-                                                            ...zonesObj,
-                                                            [curZone.id]: {
-                                                                ...curZone,
-                                                                rates: { ...(curZone.rates || {}), [cnt]: val }
-                                                            }
-                                                        }
-                                                    });
-                                                }}
-                                                className={`w-full border rounded-lg px-2.5 py-1.5 text-sm font-black select-text ${inputCls}`}
-                                            />
-                                        </div>
-                                    ))}
-                                </div>
-                            )}
-                        </div>
-                    );
-                })()}
-
                 {activeTab === 'support' && (() => {
                     const ESC_MS = 3 * 24 * 60 * 60 * 1000;
                     const allTickets = Array.isArray(kvStore.support_tickets) ? kvStore.support_tickets : [];
@@ -3367,6 +3354,75 @@ export default function SuperAdmin() {
                                 <div className="flex justify-between py-1"><span>Last Login:</span><b>{selectedUser.last_login ? new Date(selectedUser.last_login).toLocaleString('en-IN') : '-'}</b></div>
                             </div>
 
+                            {/* Direct Pinned Top Banner for This User */}
+                            <form onSubmit={(e) => handleSendDirectUserBanner(e, selectedUser)} className={`rounded-xl p-3 border space-y-2.5 text-xs ${subBg}`}>
+                                <div className="flex items-center justify-between gap-2">
+                                    <span className="font-extrabold flex items-center gap-1.5">
+                                        <Megaphone className="w-3.5 h-3.5 text-teal-500" /> Pin Top Banner to User Portal
+                                    </span>
+                                    <select
+                                        value={userBannerPriority}
+                                        onChange={(e) => setUserBannerPriority(e.target.value)}
+                                        className={`border rounded-lg px-2 py-1 text-[11px] font-bold ${inputCls}`}
+                                        aria-label="Banner Priority"
+                                    >
+                                        <option value="info">Info</option>
+                                        <option value="warning">Warning</option>
+                                        <option value="urgent">Urgent</option>
+                                    </select>
+                                </div>
+                                <input
+                                    type="text"
+                                    value={userBannerTitle}
+                                    onChange={(e) => setUserBannerTitle(e.target.value)}
+                                    placeholder="Banner title (e.g. Verification Notice)"
+                                    className={`w-full border rounded-lg px-2.5 py-1.5 text-xs ${inputCls}`}
+                                />
+                                <textarea
+                                    rows={2}
+                                    value={userBannerMsg}
+                                    onChange={(e) => setUserBannerMsg(e.target.value)}
+                                    placeholder="Banner message shown at top of this user's dashboard..."
+                                    className={`w-full border rounded-lg px-2.5 py-1.5 text-xs resize-none ${inputCls}`}
+                                />
+                                <button
+                                    type="submit"
+                                    disabled={sendingUserBanner}
+                                    className="w-full bg-teal-600 hover:bg-teal-700 disabled:opacity-50 text-white font-bold py-2 rounded-lg text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                                >
+                                    <Send className="w-3.5 h-3.5" /> {sendingUserBanner ? 'Pinning...' : 'Pin Banner to User Dashboard'}
+                                </button>
+                                {(() => {
+                                    const activeForUser = (Array.isArray(kvStore.admin_user_alerts) ? kvStore.admin_user_alerts : []).filter((a) => {
+                                        if (!a || a.active === false) return false;
+                                        const aPh = String(a.targetPhone || '').split('_')[0].replace(/\D/g, '').slice(-10);
+                                        return aPh === cleanPh && (!a.targetRole || a.targetRole === 'ALL' || a.targetRole === selectedUser.role);
+                                    });
+                                    if (activeForUser.length === 0) return null;
+                                    return (
+                                        <div className="pt-2 border-t border-slate-500/20 space-y-1.5">
+                                            <span className="text-[10px] font-extrabold uppercase opacity-70 block">Active Pinned Banners ({activeForUser.length})</span>
+                                            {activeForUser.map((al) => (
+                                                <div key={al.id} className="flex items-start justify-between gap-2 p-2 rounded-lg border border-amber-500/30 bg-amber-500/10 text-[11px]">
+                                                    <div className="min-w-0">
+                                                        <p className="font-bold truncate">{al.title}</p>
+                                                        <p className="opacity-80 break-words">{al.message}</p>
+                                                    </div>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleDeleteUserAlert(al.id)}
+                                                        className="text-rose-500 hover:text-rose-400 p-1 shrink-0 cursor-pointer"
+                                                        title="Remove banner"
+                                                    >
+                                                        <Trash2 className="w-3.5 h-3.5" />
+                                                    </button>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    );
+                                })()}
+                            </form>
+
                             {/* Admin Reset Password Box (Secure PBKDF2-SHA256) */}
                             <div className={`rounded-xl p-3 border space-y-2.5 text-xs ${subBg}`}>
                                 <div className="flex items-center justify-between gap-2">
@@ -3571,6 +3627,91 @@ export default function SuperAdmin() {
                     </div>
                 );
             })()}
+            {/* ADMIN PAUSE BATCH REASON MODAL */}
+            {pauseReasonBatch && (
+                <div
+                    className="fixed inset-0 bg-slate-950/80 backdrop-blur-xs z-[70] flex items-center justify-center p-4"
+                    onClick={(e) => { if (e.target === e.currentTarget && !pauseReasonSaving) setPauseReasonBatch(null); }}
+                >
+                    <form
+                        onSubmit={handleConfirmAdminPauseBatch}
+                        className={`rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl border border-amber-500/40 space-y-4 ${cardBg}`}
+                    >
+                        <div className="flex items-start justify-between gap-3">
+                            <div className="flex items-center gap-2.5">
+                                <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center shrink-0">
+                                    <PauseCircle className="w-5 h-5 text-amber-500" />
+                                </div>
+                                <div>
+                                    <h3 className="font-extrabold text-base leading-tight">Pause Batch (Admin Lock)</h3>
+                                    <p className="text-[11px] opacity-70 font-mono">{pauseReasonBatch.id} • {pauseReasonBatch.realName || pauseReasonBatch.hatcheryCode}</p>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                disabled={pauseReasonSaving}
+                                onClick={() => setPauseReasonBatch(null)}
+                                className="p-1 rounded-lg opacity-65 hover:opacity-100 cursor-pointer"
+                            >
+                                <X className="w-4 h-4" />
+                            </button>
+                        </div>
+
+                        <p className="text-xs opacity-80 leading-relaxed">
+                            This reason will be shown as a <b>top warning banner</b> on the Seller&apos;s portal, and the Seller will <b>not</b> be able to resume this batch until you resume it from Super Admin.
+                        </p>
+
+                        <div className="flex flex-wrap gap-1.5">
+                            {[
+                                'PCR report verification pending',
+                                'Buyer complaint under review',
+                                'Stock / rate discrepancy audit',
+                                'Hatchery CAA license check',
+                            ].map((preset) => (
+                                <button
+                                    key={preset}
+                                    type="button"
+                                    onClick={() => setPauseReasonText(preset)}
+                                    className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold cursor-pointer transition ${pauseReasonText === preset ? 'bg-amber-500/20 border-amber-500 text-amber-500' : `${subBg} opacity-80 hover:opacity-100`
+                                        }`}
+                                >
+                                    {preset}
+                                </button>
+                            ))}
+                        </div>
+
+                        <div>
+                            <label className="text-xs font-bold block mb-1">Pause Reason <span className="text-rose-500">*</span></label>
+                            <textarea
+                                required
+                                rows={3}
+                                value={pauseReasonText}
+                                onChange={(e) => setPauseReasonText(e.target.value)}
+                                placeholder="Enter exact reason for pausing this batch..."
+                                className={`w-full border rounded-xl px-3 py-2 text-xs resize-none ${inputCls}`}
+                            />
+                        </div>
+
+                        <div className="flex items-center justify-end gap-2 pt-1">
+                            <button
+                                type="button"
+                                disabled={pauseReasonSaving}
+                                onClick={() => setPauseReasonBatch(null)}
+                                className={`px-4 py-2 rounded-xl border text-xs font-bold cursor-pointer ${subBg}`}
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                type="submit"
+                                disabled={pauseReasonSaving || !pauseReasonText.trim()}
+                                className="bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white px-4 py-2 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+                            >
+                                <PauseCircle className="w-3.5 h-3.5" /> {pauseReasonSaving ? 'Pausing...' : 'Pause Batch & Notify Seller'}
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            )}
         </div>
     );
 }

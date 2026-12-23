@@ -3513,6 +3513,18 @@ function AquaMarkApp() {
   };
 
   const togglePauseBatch = async (batchId) => {
+    const targetBatch = batches.find(b => b.id === batchId);
+    if (targetBatch?.paused && targetBatch?.pausedByAdmin) {
+      const reasonTxt = targetBatch.adminPauseReason || L('Under admin review', 'అడ్మిన్ సమీక్షలో ఉంది');
+      showToast(
+        L(
+          `Batch ${batchId} is paused by Admin. Reason: ${reasonTxt}. Please contact AquaMark Admin to resume.`,
+          `బ్యాచ్ ${batchId} ను అడ్మిన్ పాజ్ చేశారు. కారణం: ${reasonTxt}. రీజ్యూమ్ చేయడానికి AquaMark అడ్మిన్‌ను సంప్రదించండి.`
+        ),
+        'error'
+      );
+      return;
+    }
     let updatedObj = null;
     const nextList = batches.map(b => {
       if (b.id !== batchId) return b;
@@ -6317,6 +6329,50 @@ function AquaMarkApp() {
           );
         })()}
         {/* =========================================================
+            SELLER TOP BANNER: BATCH PAUSED BY AQUAMARK ADMIN (WITH REASON)
+           ========================================================= */}
+        {currentUser?.role === 'seller' && (() => {
+          const myCleanPhone = String(currentUser.phone || '').split('_')[0].replace(/\D/g, '').slice(-10);
+          const adminPausedMine = batches.filter((b) => {
+            const bPh = String(b.ownerPhone || '').split('_')[0].replace(/\D/g, '').slice(-10);
+            return bPh === myCleanPhone && b.paused && b.pausedByAdmin;
+          });
+          if (adminPausedMine.length === 0) return null;
+          return (
+            <div className="space-y-2.5">
+              {adminPausedMine.map((pb) => (
+                <div
+                  key={`adm-pause-${pb.id}`}
+                  className={`rounded-2xl border-2 px-4 py-3.5 shadow-sm flex items-start gap-3 ${darkMode ? 'bg-rose-950/75 border-rose-500 text-rose-100' : 'bg-rose-50 border-rose-400 text-rose-950'
+                    }`}
+                >
+                  <div className="p-2 rounded-xl bg-rose-600 text-white shrink-0 mt-0.5">
+                    <Lock className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-rose-600 text-white tracking-wide">
+                        {L('PAUSED BY ADMIN', 'అడ్మిన్ పాజ్ చేశారు')}
+                      </span>
+                      <h4 className="font-extrabold text-xs sm:text-sm">
+                        {L(`Batch ${pb.id} is temporarily locked by AquaMark Admin`, `బ్యాచ్ ${pb.id} ను AquaMark అడ్మిన్ తాత్కాలికంగా పాజ్ చేశారు`)}
+                      </h4>
+                    </div>
+                    <p className="text-xs font-semibold leading-relaxed break-words">
+                      <span className="opacity-75">{L('Reason:', 'కారణం:')}</span>{' '}
+                      <b>{pb.adminPauseReason || L('Under administrative review.', 'అడ్మిన్ సమీక్షలో ఉంది.')}</b>
+                    </p>
+                    <p className="text-[11px] opacity-75">
+                      {L('You cannot resume this batch yourself. Please resolve the issue and contact AquaMark Admin to resume live.', 'మీరు ఈ బ్యాచ్‌ను స్వయంగా రీజ్యూమ్ చేయలేరు. సమస్యను పరిష్కరించి AquaMark అడ్మిన్‌ను సంప్రదించండి.')}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          );
+        })()}
+
+        {/* =========================================================
             SUPER ADMIN DIRECT USER DASHBOARD ALERTS (PER-USER PINNED)
            ========================================================= */}
         {(() => {
@@ -8441,9 +8497,20 @@ Please advise immediate treatment protocol.`;
                                           <button
                                             type="button"
                                             onClick={() => togglePauseBatch(b.id)}
-                                            className={`border text-xs font-bold px-3 py-2 sm:py-1.5 rounded-xl sm:rounded-lg inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${b.paused ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-500' : 'bg-amber-500/15 border-amber-500/30 text-amber-500'}`}
+                                            className={`border text-xs font-bold px-3 py-2 sm:py-1.5 rounded-xl sm:rounded-lg inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${b.paused && b.pausedByAdmin
+                                                ? 'bg-rose-500/15 border-rose-500/40 text-rose-500'
+                                                : b.paused
+                                                  ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-500'
+                                                  : 'bg-amber-500/15 border-amber-500/30 text-amber-500'
+                                              }`}
                                           >
-                                            {b.paused ? <><PlayCircle className="w-3.5 h-3.5 shrink-0" /> Resume Live</> : <><PauseCircle className="w-3.5 h-3.5 shrink-0" /> Pause</>}
+                                            {b.paused && b.pausedByAdmin ? (
+                                              <><Lock className="w-3.5 h-3.5 shrink-0" /> {L('Paused by Admin', 'అడ్మిన్ పాజ్')}</>
+                                            ) : b.paused ? (
+                                              <><PlayCircle className="w-3.5 h-3.5 shrink-0" /> Resume Live</>
+                                            ) : (
+                                              <><PauseCircle className="w-3.5 h-3.5 shrink-0" /> Pause</>
+                                            )}
                                           </button>
                                           {/* BOTTOM-LEFT: EDIT BATCH (OR SAVE + CANCEL IN SEPARATE GRID CELLS) */}
                                           {isEditing ? (
