@@ -461,24 +461,29 @@ export default {
 
                 for (const pid of validPids) {
                     // Check payment status first; if 'authorized', auto-capture it before refunding
+                    let refundablePaise = 0;
                     const payCheckRes = await fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(pid)}`, {
                         method: "GET",
                         headers: { Authorization: `Basic ${basicAuth}` },
                     });
                     if (payCheckRes.ok) {
                         const payInfo = await payCheckRes.json().catch(() => ({}));
-                        if (payInfo.status === "refunded") {
+                        const totalPaise = Number(payInfo.amount || 0);
+                        const alreadyRefundedPaise = Number(payInfo.amount_refunded || 0);
+                        refundablePaise = Math.max(0, totalPaise - alreadyRefundedPaise);
+
+                        if (payInfo.status === "refunded" || (totalPaise > 0 && refundablePaise === 0)) {
                             refunds.push({
                                 paymentId: pid,
                                 refundId: "ALREADY_REFUNDED",
-                                amountInr: Math.round(((payInfo.amount_refunded || payInfo.amount || 0) / 100) * 100) / 100,
+                                amountInr: Math.round(((alreadyRefundedPaise || totalPaise) / 100) * 100) / 100,
                                 status: "processed",
                                 speedProcessed: "already_refunded",
                             });
-                            totalRefundedPaise += Number(payInfo.amount_refunded || payInfo.amount || 0);
+                            totalRefundedPaise += (alreadyRefundedPaise || totalPaise);
                             continue;
                         }
-                        if (payInfo.status === "authorized" && Number(payInfo.amount) > 0) {
+                        if (payInfo.status === "authorized" && totalPaise > 0) {
                             const capRes = await fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(pid)}/capture`, {
                                 method: "POST",
                                 headers: {
@@ -486,7 +491,7 @@ export default {
                                     "Content-Type": "application/json",
                                 },
                                 body: JSON.stringify({
-                                    amount: payInfo.amount,
+                                    amount: totalPaise,
                                     currency: payInfo.currency || "INR",
                                 }),
                             });
@@ -500,31 +505,47 @@ export default {
                         }
                     }
 
-                    const rzpRes = await fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(pid)}/refund`, {
-                        method: "POST",
-                        headers: {
-                            Authorization: `Basic ${basicAuth}`,
-                            "Content-Type": "application/json",
+                    const basePayload = {
+                        ...(refundablePaise > 0 ? { amount: refundablePaise } : {}),
+                        notes: {
+                            booking_id: bookingId,
+                            reason,
+                            initiated_by: "AquaMark Super Admin",
                         },
-                        body: JSON.stringify({
-                            speed,
-                            notes: {
-                                booking_id: bookingId,
-                                reason,
-                                initiated_by: "AquaMark Super Admin",
-                            },
-                        }),
-                    });
+                    };
 
-                    const rzpData = await rzpRes.json().catch(() => ({}));
+                    // Try optimum (instant) speed first; if account/test-mode rejects optimum with 400 invalid request, fall back to standard refund automatically
+                    const callRefund = async (payloadObj) => {
+                        const res = await fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(pid)}/refund`, {
+                            method: "POST",
+                            headers: {
+                                Authorization: `Basic ${basicAuth}`,
+                                "Content-Type": "application/json",
+                            },
+                            body: JSON.stringify(payloadObj),
+                        });
+                        const data = await res.json().catch(() => ({}));
+                        return { res, data };
+                    };
+
+                    let { res: rzpRes, data: rzpData } = await callRefund(
+                        speed === "optimum" ? { ...basePayload, speed: "optimum" } : { ...basePayload, speed: "normal" }
+                    );
+
+                    if (!rzpRes.ok && rzpRes.status === 400 && speed === "optimum") {
+                        ({ res: rzpRes, data: rzpData } = await callRefund({ ...basePayload, speed: "normal" }));
+                    }
+                    if (!rzpRes.ok && rzpRes.status === 400) {
+                        ({ res: rzpRes, data: rzpData } = await callRefund(refundablePaise > 0 ? { amount: refundablePaise } : {}));
+                    }
+
                     if (!rzpRes.ok) {
                         const errDesc = rzpData?.error?.description || rzpData?.error?.reason || `Razorpay rejected refund (HTTP ${rzpRes.status})`;
-                        // If already fully refunded on Razorpay, treat idempotently
                         if (/already been fully refunded/i.test(errDesc)) {
                             refunds.push({
                                 paymentId: pid,
                                 refundId: "ALREADY_REFUNDED",
-                                amountInr: 0,
+                                amountInr: Math.round((refundablePaise / 100) * 100) / 100,
                                 status: "processed",
                                 speedProcessed: "already_refunded",
                             });
