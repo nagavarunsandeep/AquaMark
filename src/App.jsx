@@ -1290,6 +1290,59 @@ function AquaMarkApp() {
   const [isOnline, setIsOnline] = useState(() => (typeof navigator !== 'undefined' ? navigator.onLine : true));
   const [showScrollTop, setShowScrollTop] = useState(false);
 
+  // Global Modal Body Scroll Lock: prevents background page scrolling whenever ANY modal popup is open
+  useEffect(() => {
+    let locked = false;
+    let prevHtmlOverflow = '';
+    let prevBodyOverflow = '';
+    let prevHtmlOverscroll = '';
+    let prevBodyOverscroll = '';
+    let prevBodyPaddingRight = '';
+
+    const syncScrollLock = () => {
+      const hasOpenModal = Boolean(document.querySelector('[data-aqm-modal="true"]'));
+      if (hasOpenModal && !locked) {
+        const scrollbarWidth = Math.max(0, window.innerWidth - document.documentElement.clientWidth);
+        prevHtmlOverflow = document.documentElement.style.overflow;
+        prevBodyOverflow = document.body.style.overflow;
+        prevHtmlOverscroll = document.documentElement.style.overscrollBehavior;
+        prevBodyOverscroll = document.body.style.overscrollBehavior;
+        prevBodyPaddingRight = document.body.style.paddingRight;
+
+        document.documentElement.style.overflow = 'hidden';
+        document.body.style.overflow = 'hidden';
+        document.documentElement.style.overscrollBehavior = 'none';
+        document.body.style.overscrollBehavior = 'none';
+        if (scrollbarWidth > 0) {
+          document.body.style.paddingRight = `${scrollbarWidth}px`;
+        }
+        locked = true;
+      } else if (!hasOpenModal && locked) {
+        document.documentElement.style.overflow = prevHtmlOverflow;
+        document.body.style.overflow = prevBodyOverflow;
+        document.documentElement.style.overscrollBehavior = prevHtmlOverscroll;
+        document.body.style.overscrollBehavior = prevBodyOverscroll;
+        document.body.style.paddingRight = prevBodyPaddingRight;
+        locked = false;
+      }
+    };
+
+    syncScrollLock();
+    const observer = new MutationObserver(syncScrollLock);
+    observer.observe(document.body, { childList: true, subtree: true });
+
+    return () => {
+      observer.disconnect();
+      if (locked) {
+        document.documentElement.style.overflow = prevHtmlOverflow;
+        document.body.style.overflow = prevBodyOverflow;
+        document.documentElement.style.overscrollBehavior = prevHtmlOverscroll;
+        document.body.style.overscrollBehavior = prevBodyOverscroll;
+        document.body.style.paddingRight = prevBodyPaddingRight;
+      }
+    };
+  }, []);
+
   useEffect(() => { try { localStorage.setItem('aqm_v12_batch_notes', JSON.stringify(farmerBatchNotes)); } catch { } }, [farmerBatchNotes]);
 
   useEffect(() => {
@@ -5268,7 +5321,7 @@ function AquaMarkApp() {
   const renderPolicyModal = () => {
     if (!activePolicyPage) return null;
     return (
-      <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-xs z-[9990] flex items-center justify-center p-3 sm:p-5">
+      <div data-aqm-modal="true" className="fixed inset-0 overscroll-contain bg-slate-950/80 backdrop-blur-xs z-[9990] flex items-center justify-center p-3 sm:p-5">
         <div className={`rounded-2xl max-w-2xl w-full h-[82vh] sm:h-[600px] max-h-[88vh] shadow-2xl border flex flex-col overflow-hidden ${cardBg}`}>
           <div className="px-5 py-4 border-b border-slate-300/25 flex items-center justify-between gap-2 shrink-0">
             <div className="flex items-center gap-2 min-w-0">
@@ -5493,10 +5546,10 @@ function AquaMarkApp() {
                                   <div className="flex items-center gap-1.5">
                                     <span
                                       className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${isResolved
-                                          ? 'bg-emerald-500/15 text-emerald-600'
-                                          : phoneUnlocked
-                                            ? 'bg-rose-500/15 text-rose-600'
-                                            : 'bg-amber-500/15 text-amber-600'
+                                        ? 'bg-emerald-500/15 text-emerald-600'
+                                        : phoneUnlocked
+                                          ? 'bg-rose-500/15 text-rose-600'
+                                          : 'bg-amber-500/15 text-amber-600'
                                         }`}
                                     >
                                       {isResolved ? 'RESOLVED' : phoneUnlocked ? 'ESCALATED • PHONE UNLOCKED' : 'OPEN • EMAIL SUPPORT'}
@@ -5608,10 +5661,10 @@ function AquaMarkApp() {
       <div
         role="alert"
         className={`fixed bottom-5 left-1/2 -translate-x-1/2 sm:left-auto sm:translate-x-0 sm:right-6 sm:bottom-6 z-[10000] w-[calc(100vw-2rem)] max-w-sm sm:w-auto sm:min-w-[300px] sm:max-w-md px-4 py-3.5 rounded-2xl shadow-2xl border-2 flex items-start gap-3 transition-all ${isErr
-            ? 'bg-rose-950/95 text-rose-50 border-rose-500 ring-4 ring-rose-500/25'
-            : isInfo
-              ? 'bg-slate-900/95 text-slate-100 border-teal-500 ring-4 ring-teal-500/20'
-              : 'bg-slate-900/95 text-white border-emerald-500 ring-4 ring-emerald-500/20'
+          ? 'bg-rose-950/95 text-rose-50 border-rose-500 ring-4 ring-rose-500/25'
+          : isInfo
+            ? 'bg-slate-900/95 text-slate-100 border-teal-500 ring-4 ring-teal-500/20'
+            : 'bg-slate-900/95 text-white border-emerald-500 ring-4 ring-emerald-500/20'
           }`}
       >
         <div className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${isErr ? 'bg-rose-500/25 text-rose-300' : isInfo ? 'bg-teal-500/25 text-teal-300' : 'bg-emerald-500/20 text-emerald-300'
@@ -6080,8 +6133,8 @@ function AquaMarkApp() {
         {renderPolicyModal()}
         {/* NO INTERNET CONNECTION POPUP OVERLAY (KEEPS USER ON EXACT SAME PAGE) */}
         {(!isOnline || networkError) && (
-          <div className="fixed inset-0 bg-slate-950/75 backdrop-blur-xs z-[9998] flex items-center justify-center p-4">
-            <div className={`rounded-2xl max-w-sm w-full p-6 shadow-2xl border-2 border-rose-500/40 text-center space-y-4 ${cardBg}`}>
+          <div data-aqm-modal="true" className="fixed inset-0 overscroll-contain bg-slate-950/75 backdrop-blur-xs z-[9998] flex items-center justify-center p-4">
+            <div className={`rounded-2xl max-w-sm w-full p-6 shadow-2xl max-h-[90vh] overflow-y-auto overscroll-contain border-2 border-rose-500/40 text-center space-y-4 ${cardBg}`}>
               <div className="w-14 h-14 rounded-2xl bg-rose-500/15 text-rose-500 flex items-center justify-center mx-auto">
                 <WifiOff className="w-7 h-7" />
               </div>
@@ -7050,8 +7103,8 @@ function AquaMarkApp() {
                             type="button"
                             onClick={() => setBookingStatusFilter(tab.id)}
                             className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition cursor-pointer ${bookingStatusFilter === tab.id
-                                ? 'bg-teal-600 text-white border-teal-600'
-                                : `${subCardBg} opacity-80 hover:opacity-100`
+                              ? 'bg-teal-600 text-white border-teal-600'
+                              : `${subCardBg} opacity-80 hover:opacity-100`
                               }`}
                           >
                             {tab.label} ({tab.count})
@@ -8446,8 +8499,8 @@ Please advise immediate treatment protocol.`;
                                   type="button"
                                   onClick={() => setSellerBatchFilter(st.id)}
                                   className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition cursor-pointer ${sellerBatchFilter === st.id
-                                      ? 'bg-teal-600 text-white border-teal-600'
-                                      : `${subCardBg} opacity-80 hover:opacity-100`
+                                    ? 'bg-teal-600 text-white border-teal-600'
+                                    : `${subCardBg} opacity-80 hover:opacity-100`
                                     }`}
                                 >
                                   {st.label} ({st.cnt})
@@ -8498,10 +8551,10 @@ Please advise immediate treatment protocol.`;
                                             type="button"
                                             onClick={() => togglePauseBatch(b.id)}
                                             className={`border text-xs font-bold px-3 py-2 sm:py-1.5 rounded-xl sm:rounded-lg inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${b.paused && b.pausedByAdmin
-                                                ? 'bg-rose-500/15 border-rose-500/40 text-rose-500'
-                                                : b.paused
-                                                  ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-500'
-                                                  : 'bg-amber-500/15 border-amber-500/30 text-amber-500'
+                                              ? 'bg-rose-500/15 border-rose-500/40 text-rose-500'
+                                              : b.paused
+                                                ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-500'
+                                                : 'bg-amber-500/15 border-amber-500/30 text-amber-500'
                                               }`}
                                           >
                                             {b.paused && b.pausedByAdmin ? (
@@ -9935,8 +9988,8 @@ Please advise immediate treatment protocol.`;
           BUYER & BROKER EDIT PROFILE MODAL (NAME + MOBILE RE-VERIFY + DELETE ACCOUNT)
          ========================================================= */}
       {showBasicEditProfileModal && (
-        <div className="fixed inset-0 bg-slate-950/75 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className={`rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl border space-y-4 max-h-[90vh] overflow-y-auto ${cardBg}`}>
+        <div data-aqm-modal="true" className="fixed inset-0 overscroll-contain bg-slate-950/75 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div className={`rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl border space-y-4 max-h-[90vh] overflow-y-auto overscroll-contain ${cardBg}`}>
             <div className="flex items-center justify-between border-b border-slate-300/30 pb-3">
               <h3 className="font-extrabold text-base flex items-center gap-2">
                 <Edit3 className="w-4 h-4 text-teal-600" /> Edit {t.portalBadges[currentUser?.role]} Profile
@@ -10159,8 +10212,8 @@ Please advise immediate treatment protocol.`;
           PASSWORD-VERIFIED ACCOUNT DELETION MODAL
          ========================================================= */}
       {showDeleteAccountModal && (
-        <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className={`rounded-2xl max-w-md w-full p-6 shadow-2xl border-2 border-rose-500/50 space-y-4 ${cardBg}`}>
+        <div data-aqm-modal="true" className="fixed inset-0 overscroll-contain bg-slate-950/80 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div className={`rounded-2xl max-w-md w-full p-6 shadow-2xl max-h-[90vh] overflow-y-auto overscroll-contain border-2 border-rose-500/50 space-y-4 ${cardBg}`}>
             <div className="flex items-center justify-between border-b border-slate-300/30 pb-3">
               <div className="flex items-center gap-2 text-rose-500">
                 <ShieldAlert className="w-5 h-5" />
@@ -10222,7 +10275,7 @@ Please advise immediate treatment protocol.`;
               : `${gmBatch.zone || 'Andhra Pradesh'}, India`
           )}`;
         return (
-          <div onClick={() => setGoogleMapsModalBatch(null)} className="fixed inset-0 bg-slate-950/75 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div data-aqm-modal="true" onClick={() => setGoogleMapsModalBatch(null)} className="fixed inset-0 overscroll-contain bg-slate-950/75 backdrop-blur-xs z-50 flex items-center justify-center p-4">
             <div onClick={(e) => e.stopPropagation()} className={`rounded-2xl max-w-sm w-full shadow-2xl border overflow-hidden ${cardBg}`}>
               <div className="p-4 border-b border-slate-300/20 flex justify-between items-center gap-2">
                 <h3 className="font-extrabold text-sm flex items-center gap-2 truncate">
@@ -10266,7 +10319,7 @@ Please advise immediate treatment protocol.`;
       })()}
 
       {showMarketRatesModal && (
-        <div onClick={() => setShowMarketRatesModal(false)} className="fixed inset-0 bg-slate-950/80 backdrop-blur-xs z-50 flex items-center justify-center p-3 sm:p-5">
+        <div data-aqm-modal="true" onClick={() => setShowMarketRatesModal(false)} className="fixed inset-0 overscroll-contain bg-slate-950/80 backdrop-blur-xs z-50 flex items-center justify-center p-3 sm:p-5">
           <div onClick={(e) => e.stopPropagation()} className={`rounded-2xl max-w-2xl w-full h-[82vh] sm:h-[600px] max-h-[88vh] shadow-2xl border flex flex-col overflow-hidden ${cardBg}`}>
             <div className="px-5 py-4 border-b border-slate-300/20 flex items-center justify-between gap-2 shrink-0">
               <div className="min-w-0">
@@ -10468,8 +10521,8 @@ Please advise immediate treatment protocol.`;
           FEATURE 6: PACKING DISPATCH GATE-PASS / QR CODE MODAL
          ========================================================= */}
       {gatePassBooking && (
-        <div className="fixed inset-0 bg-slate-950/75 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className={`rounded-2xl max-w-sm w-full p-6 shadow-2xl border-2 border-indigo-500 text-center space-y-4 ${cardBg}`}>
+        <div data-aqm-modal="true" className="fixed inset-0 overscroll-contain bg-slate-950/75 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div className={`rounded-2xl max-w-sm w-full p-6 shadow-2xl max-h-[90vh] overflow-y-auto overscroll-contain border-2 border-indigo-500 text-center space-y-4 ${cardBg}`}>
             <div className="flex items-center justify-between border-b border-slate-300/30 pb-2">
               <span className="text-xs font-extrabold text-indigo-500 uppercase">Hatchery Gate-Pass</span>
               <button type="button" onClick={() => setGatePassBooking(null)} className="opacity-60 hover:opacity-100 font-bold cursor-pointer">✕</button>
@@ -10497,7 +10550,7 @@ Please advise immediate treatment protocol.`;
           SELLER TRANSACTIONS & PACKING ORDERS POPUP MODAL
          ========================================================= */}
       {sellerTxModal && (
-        <div className="fixed inset-0 bg-slate-950/75 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+        <div data-aqm-modal="true" className="fixed inset-0 overscroll-contain bg-slate-950/75 backdrop-blur-xs z-50 flex items-center justify-center p-4">
           <div className={`rounded-2xl max-w-2xl w-full p-6 shadow-2xl border space-y-4 max-h-[88vh] flex flex-col ${cardBg}`}>
             <div className="flex items-center justify-between border-b border-slate-300/30 pb-3 shrink-0">
               <div>
@@ -10553,7 +10606,7 @@ Please advise immediate treatment protocol.`;
 
       {/* BROKER UPCOMING / RECEIVED TRANSACTIONS POPUP MODAL */}
       {brokerTxListModal && (
-        <div className="fixed inset-0 bg-slate-950/75 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+        <div data-aqm-modal="true" className="fixed inset-0 overscroll-contain bg-slate-950/75 backdrop-blur-xs z-50 flex items-center justify-center p-4">
           <div className={`rounded-2xl max-w-2xl w-full p-6 shadow-2xl border space-y-4 max-h-[88vh] flex flex-col ${cardBg}`}>
             <div className="flex items-center justify-between border-b border-slate-300/30 pb-3 shrink-0">
               <div>
@@ -10598,9 +10651,9 @@ Please advise immediate treatment protocol.`;
           TOP-LAYER FULL-SCREEN IMAGE & VIDEO VIEWER MODAL (z-[9999])
          ========================================================= */}
       {fullScreenMedia && (
-        <div
+        <div data-aqm-modal="true"
           onClick={() => setFullScreenMedia(null)}
-          className="fixed inset-0 bg-black/95 z-[9999] flex flex-col items-center justify-center p-4"
+          className="fixed inset-0 overscroll-contain bg-black/95 z-[9999] flex flex-col items-center justify-center p-4"
         >
           <div className="w-full max-w-5xl flex items-center justify-between text-white pb-3" onClick={(e) => e.stopPropagation()}>
             <span className="text-sm font-extrabold text-teal-400">{fullScreenMedia.label}</span>
@@ -10620,8 +10673,8 @@ Please advise immediate treatment protocol.`;
 
       {/* BUYER LIVE VIDEO REQUEST MODAL */}
       {videoRequestTargetBatch && (
-        <div className="fixed inset-0 bg-slate-950/75 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className={`rounded-2xl max-w-md w-full p-6 shadow-2xl border space-y-4 ${cardBg}`}>
+        <div data-aqm-modal="true" className="fixed inset-0 overscroll-contain bg-slate-950/75 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div className={`rounded-2xl max-w-md w-full p-6 shadow-2xl max-h-[90vh] overflow-y-auto overscroll-contain border space-y-4 ${cardBg}`}>
             <div className="flex items-center justify-between border-b border-slate-300/30 pb-3">
               <div>
                 <span className="text-[11px] font-mono font-bold text-teal-500">Batch {videoRequestTargetBatch.id} ({videoRequestTargetBatch.plStage})</span>
@@ -10680,7 +10733,7 @@ Please advise immediate treatment protocol.`;
           return true;
         });
         return (
-          <div className="fixed inset-0 bg-slate-950/75 backdrop-blur-xs z-50 flex items-center justify-center p-3 sm:p-4">
+          <div data-aqm-modal="true" className="fixed inset-0 overscroll-contain bg-slate-950/75 backdrop-blur-xs z-50 flex items-center justify-center p-3 sm:p-4">
             <div className={`rounded-2xl max-w-xl w-full p-4 sm:p-6 shadow-2xl border flex flex-col max-h-[85vh] overflow-hidden ${cardBg}`}>
               <div className="flex items-start justify-between gap-2 border-b border-slate-300/30 pb-3 shrink-0">
                 <div className="min-w-0">
@@ -10705,8 +10758,8 @@ Please advise immediate treatment protocol.`;
                     type="button"
                     onClick={() => setVideoReqFilter(tab.id)}
                     className={`px-3 py-1 rounded-full text-[11px] font-bold border transition cursor-pointer ${videoReqFilter === tab.id
-                        ? 'bg-teal-600 text-white border-teal-600'
-                        : `${subCardBg} opacity-80 hover:opacity-100`
+                      ? 'bg-teal-600 text-white border-teal-600'
+                      : `${subCardBg} opacity-80 hover:opacity-100`
                       }`}
                   >
                     {tab.label} ({tab.cnt})
@@ -10756,8 +10809,8 @@ Please advise immediate treatment protocol.`;
                             type="button"
                             onClick={() => handleToggleVideoRequestStatus(req.id)}
                             className={`flex-1 sm:flex-none justify-center font-bold text-[11px] sm:text-xs px-3 py-2 rounded-xl border inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${isDone
-                                ? 'border-amber-500/40 bg-amber-500/10 text-amber-500 hover:bg-amber-500/20'
-                                : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-500 hover:bg-emerald-500/20'
+                              ? 'border-amber-500/40 bg-amber-500/10 text-amber-500 hover:bg-amber-500/20'
+                              : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-500 hover:bg-emerald-500/20'
                               }`}
                           >
                             <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
@@ -10784,8 +10837,8 @@ Please advise immediate treatment protocol.`;
 
       {/* BUYER OLD TRANSACTION INSPECTION MODAL */}
       {inspectedBuyerBooking && (
-        <div className="fixed inset-0 bg-slate-950/75 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className={`rounded-2xl max-w-lg w-full p-6 shadow-2xl border space-y-4 ${cardBg}`}>
+        <div data-aqm-modal="true" className="fixed inset-0 overscroll-contain bg-slate-950/75 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div className={`rounded-2xl max-w-lg w-full p-6 shadow-2xl max-h-[90vh] overflow-y-auto overscroll-contain border space-y-4 ${cardBg}`}>
             <div className="flex items-center justify-between border-b border-slate-300/30 pb-3">
               <div>
                 <span className="text-[11px] font-mono font-bold text-teal-500">{inspectedBuyerBooking.bookingId} • UTR: {inspectedBuyerBooking.paymentId}</span>
@@ -10880,11 +10933,11 @@ Please advise immediate treatment protocol.`;
         const paidNonRefundable = bk.settlement?.totalPaid ?? bk.advancePaid ?? 0;
         const canConfirmCancel = cancelConfirmChecked && cancelCountdown === 0 && !isCancellingBooking;
         return (
-          <div
-            className="fixed inset-0 bg-slate-950/80 backdrop-blur-xs z-[60] flex items-center justify-center p-4"
+          <div data-aqm-modal="true"
+            className="fixed inset-0 overscroll-contain bg-slate-950/80 backdrop-blur-xs z-[60] flex items-center justify-center p-4"
             onClick={(e) => { if (e.target === e.currentTarget && !isCancellingBooking) setCancelConfirmBooking(null); }}
           >
-            <div className={`rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl border border-rose-500/35 space-y-4 ${cardBg}`}>
+            <div className={`rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl max-h-[90vh] overflow-y-auto overscroll-contain border border-rose-500/35 space-y-4 ${cardBg}`}>
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-2.5">
                   <div className="w-10 h-10 rounded-xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center shrink-0">
@@ -10971,8 +11024,8 @@ Please advise immediate treatment protocol.`;
                     }
                   }}
                   className={`flex-1 sm:flex-initial text-xs font-extrabold px-4 py-2.5 rounded-xl inline-flex items-center justify-center gap-1.5 transition ${canConfirmCancel
-                      ? 'bg-rose-600 hover:bg-rose-700 text-white cursor-pointer'
-                      : 'bg-rose-500/20 text-rose-400/70 border border-rose-500/20 cursor-not-allowed'
+                    ? 'bg-rose-600 hover:bg-rose-700 text-white cursor-pointer'
+                    : 'bg-rose-500/20 text-rose-400/70 border border-rose-500/20 cursor-not-allowed'
                     }`}
                 >
                   <XCircle className="w-3.5 h-3.5" />
@@ -10990,8 +11043,8 @@ Please advise immediate treatment protocol.`;
 
       {/* SELLER ASSIGNED ORDER FULL DETAILS MODAL */}
       {inspectedSellerOrder && (
-        <div className="fixed inset-0 bg-slate-950/75 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className={`rounded-2xl max-w-lg w-full p-6 shadow-2xl border space-y-4 ${cardBg}`}>
+        <div data-aqm-modal="true" className="fixed inset-0 overscroll-contain bg-slate-950/75 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div className={`rounded-2xl max-w-lg w-full p-6 shadow-2xl max-h-[90vh] overflow-y-auto overscroll-contain border space-y-4 ${cardBg}`}>
             <div className="flex items-center justify-between border-b border-slate-300/30 pb-3">
               <div>
                 <span className="text-[11px] font-mono font-bold text-teal-500">{inspectedSellerOrder.bookingId} • Batch {inspectedSellerOrder.batch?.id}</span>
@@ -11038,8 +11091,8 @@ Please advise immediate treatment protocol.`;
 
       {/* BROKER TRANSACTION AUDIT MODAL */}
       {selectedBrokerTx && (
-        <div className="fixed inset-0 bg-slate-950/75 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className={`rounded-2xl max-w-lg w-full p-6 shadow-2xl border space-y-4 ${cardBg}`}>
+        <div data-aqm-modal="true" className="fixed inset-0 overscroll-contain bg-slate-950/75 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div className={`rounded-2xl max-w-lg w-full p-6 shadow-2xl max-h-[90vh] overflow-y-auto overscroll-contain border space-y-4 ${cardBg}`}>
             <div className="flex items-center justify-between border-b border-slate-300/30 pb-3">
               <div>
                 <span className="text-[11px] font-mono font-bold text-teal-500">{selectedBrokerTx.bookingId} • UTR: {selectedBrokerTx.paymentId}</span>
@@ -11102,7 +11155,7 @@ Please advise immediate treatment protocol.`;
         const ordersCount = bookings.filter(b => b.hatcheryOwnerPhone === inspectedBatch.ownerPhone).length;
 
         return (
-          <div className="fixed inset-0 bg-slate-950/75 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div data-aqm-modal="true" className="fixed inset-0 overscroll-contain bg-slate-950/75 backdrop-blur-xs z-50 flex items-center justify-center p-4">
             <div className={`rounded-2xl max-w-2xl w-full p-6 shadow-2xl border space-y-4 max-h-[90vh] overflow-y-auto overscroll-contain [transform:translateZ(0)] ${cardBg}`}>
               <div className="flex items-center justify-between border-b border-slate-300/30 pb-3">
                 <div>
@@ -11368,8 +11421,8 @@ Please advise immediate treatment protocol.`;
           BOOKING MODAL — BLURRED-TO-REVEAL QR ("Show QR") + MULTI-POND SPLIT
          ========================================================= */}
       {selectedBatch && (
-        <div className="fixed inset-0 bg-slate-950/65 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className={`rounded-2xl max-w-lg w-full p-6 shadow-2xl border space-y-4 max-h-[92vh] overflow-y-auto ${cardBg}`}>
+        <div data-aqm-modal="true" className="fixed inset-0 overscroll-contain bg-slate-950/65 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div className={`rounded-2xl max-w-lg w-full p-6 shadow-2xl border space-y-4 max-h-[92vh] overflow-y-auto overscroll-contain ${cardBg}`}>
             <div className="flex items-center justify-between border-b border-slate-300/30 pb-3">
               <div>
                 <h3 className="font-extrabold text-base">{t.modalTitle}</h3>
@@ -11744,7 +11797,7 @@ Please advise immediate treatment protocol.`;
           return (nPhone === myCleanPhone || n.targetPhone === 'ALL') && roleMatch;
         });
         return (
-          <div className="fixed inset-0 bg-slate-950/75 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div data-aqm-modal="true" className="fixed inset-0 overscroll-contain bg-slate-950/75 backdrop-blur-xs z-50 flex items-center justify-center p-4">
             <div className={`rounded-2xl max-w-lg w-full p-4 sm:p-6 shadow-2xl border space-y-3.5 max-h-[88vh] flex flex-col ${cardBg}`}>
               <div className="border-b border-slate-300/30 pb-3 space-y-3 shrink-0">
                 {/* ROW 1: Single-line Title + Isolated Top-Right Close Button (Zero Mistouch) */}
@@ -11855,8 +11908,8 @@ Please advise immediate treatment protocol.`;
 
       {/* NOTIFICATION FULL DETAILS POPUP MODAL */}
       {selectedNotifDetail && (
-        <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-xs z-[60] flex items-center justify-center p-4">
-          <div className={`rounded-2xl max-w-md w-full p-6 shadow-2xl border-2 border-teal-500 space-y-4 ${cardBg}`}>
+        <div data-aqm-modal="true" className="fixed inset-0 overscroll-contain bg-slate-950/80 backdrop-blur-xs z-[60] flex items-center justify-center p-4">
+          <div className={`rounded-2xl max-w-md w-full p-6 shadow-2xl max-h-[90vh] overflow-y-auto overscroll-contain border-2 border-teal-500 space-y-4 ${cardBg}`}>
             <div className="flex items-center justify-between border-b border-slate-300/30 pb-3">
               <div className="flex items-center gap-2">
                 <Bell className="w-5 h-5 text-teal-600" />
@@ -11892,7 +11945,7 @@ Please advise immediate treatment protocol.`;
 
       {/* RAZORPAY CHECKOUT MODAL (FALLBACK WHEN VITE_RAZORPAY_KEY_ID IS NOT SET) */}
       {razorpayModal && (
-        <div className="fixed inset-0 bg-slate-950/85 backdrop-blur-xs z-[70] flex items-center justify-center p-4">
+        <div data-aqm-modal="true" className="fixed inset-0 overscroll-contain bg-slate-950/85 backdrop-blur-xs z-[70] flex items-center justify-center p-4">
           <div className={`rounded-2xl max-w-sm w-full overflow-hidden shadow-2xl border border-indigo-500/40 ${cardBg}`}>
             <div className="bg-indigo-600 text-white p-4 flex items-center justify-between">
               <div className="flex items-center gap-2">
@@ -11959,8 +12012,8 @@ Please advise immediate treatment protocol.`;
           HATCHERY SECURITY DEPOSIT MODAL (VIEW, ADD MONEY, DELETE TO WITHDRAW)
          ========================================================= */}
       {showSellerDepositModal && myFixedHatchery && (
-        <div className="fixed inset-0 bg-slate-950/75 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className={`rounded-2xl max-w-md w-full p-6 shadow-2xl border space-y-4 max-h-[90vh] overflow-y-auto ${cardBg}`}>
+        <div data-aqm-modal="true" className="fixed inset-0 overscroll-contain bg-slate-950/75 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div className={`rounded-2xl max-w-md w-full p-6 shadow-2xl border space-y-4 max-h-[90vh] overflow-y-auto overscroll-contain ${cardBg}`}>
             <div className="flex items-center justify-between border-b border-slate-300/30 pb-3">
               <h3 className="font-extrabold text-base flex items-center gap-2">
                 <Wallet className="w-5 h-5 text-emerald-500" /> Hatchery Security Deposit
@@ -12023,9 +12076,9 @@ Please advise immediate treatment protocol.`;
           HATCHERY SCAN QR MODAL (LIVE CAMERA + FLIP + FLASH + LASER + PHOTO QR + MANUAL)
          ========================================================= */}
       {showSellerScanQrModal && (
-        <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+        <div data-aqm-modal="true" className="fixed inset-0 overscroll-contain bg-slate-950/80 backdrop-blur-xs z-50 flex items-center justify-center p-4">
           <style>{`@keyframes aqmLaserScan { 0%, 100% { top: 8%; } 50% { top: 86%; } }`}</style>
-          <div className={`rounded-2xl max-w-md w-full p-6 shadow-2xl border space-y-4 max-h-[92vh] overflow-y-auto ${cardBg}`}>
+          <div className={`rounded-2xl max-w-md w-full p-6 shadow-2xl border space-y-4 max-h-[92vh] overflow-y-auto overscroll-contain ${cardBg}`}>
             <div className="flex items-center justify-between border-b border-slate-300/30 pb-3">
               <h3 className="font-extrabold text-base flex items-center gap-2">
                 <ScanLine className="w-5 h-5 text-indigo-500" /> {L('Live Gate-Pass QR Scanner', 'లైవ్ గేట్-పాస్ QR స్కానర్')}
@@ -12188,8 +12241,8 @@ Please advise immediate treatment protocol.`;
           { title: 'Gate-Pass Scanned', sub: isFinalCleared ? `Cleared ${bk.clearedAt || ''}` : 'Pending at Hatchery', done: isFinalCleared }
         ];
         return (
-          <div className="fixed inset-0 bg-slate-950/75 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-            <div className={`rounded-2xl max-w-md w-full p-6 shadow-2xl border space-y-4 ${cardBg}`}>
+          <div data-aqm-modal="true" className="fixed inset-0 overscroll-contain bg-slate-950/75 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+            <div className={`rounded-2xl max-w-md w-full p-6 shadow-2xl max-h-[90vh] overflow-y-auto overscroll-contain border space-y-4 ${cardBg}`}>
               <div className="flex items-center justify-between border-b border-slate-300/30 pb-3">
                 <div>
                   <span className="font-mono text-[11px] font-bold text-teal-600">{bk.bookingId}</span>
@@ -12229,8 +12282,8 @@ Please advise immediate treatment protocol.`;
           BUYER PAY REMAINING 96% FULL PAYMENT MODAL
          ========================================================= */}
       {payRemainingBooking && (
-        <div className="fixed inset-0 bg-slate-950/75 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className={`rounded-2xl max-w-md w-full p-6 shadow-2xl border space-y-4 ${cardBg}`}>
+        <div data-aqm-modal="true" className="fixed inset-0 overscroll-contain bg-slate-950/75 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div className={`rounded-2xl max-w-md w-full p-6 shadow-2xl max-h-[90vh] overflow-y-auto overscroll-contain border space-y-4 ${cardBg}`}>
             <div className="flex items-center justify-between border-b border-slate-300/30 pb-3">
               <div>
                 <span className="font-mono text-[11px] font-bold text-teal-600">{payRemainingBooking.bookingId}</span>
@@ -12345,8 +12398,8 @@ Please advise immediate treatment protocol.`;
 
       {/* SIDE-BY-SIDE COMPARISON MODAL */}
       {showCompareModal && (
-        <div className="fixed inset-0 bg-slate-950/75 z-50 flex items-center justify-center p-4">
-          <div className={`rounded-2xl max-w-2xl w-full p-6 shadow-2xl border space-y-4 ${cardBg}`}>
+        <div data-aqm-modal="true" className="fixed inset-0 overscroll-contain bg-slate-950/75 z-50 flex items-center justify-center p-4">
+          <div className={`rounded-2xl max-w-2xl w-full p-6 shadow-2xl max-h-[90vh] overflow-y-auto overscroll-contain border space-y-4 ${cardBg}`}>
             <div className="flex items-center justify-between border-b border-slate-300/30 pb-3">
               <h3 className="font-extrabold text-base">{t.compareModalTitle}</h3>
               <button type="button" onClick={() => setShowCompareModal(false)} className="opacity-60 hover:opacity-100 font-bold cursor-pointer">✕</button>
@@ -12375,7 +12428,7 @@ Please advise immediate treatment protocol.`;
           FEATURE 10: MULTI-POND SEED CART (BULK CART) MODAL
          ========================================================= */}
       {showBulkCartModal && (
-        <div className="fixed inset-0 bg-slate-950/75 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+        <div data-aqm-modal="true" className="fixed inset-0 overscroll-contain bg-slate-950/75 backdrop-blur-xs z-50 flex items-center justify-center p-4">
           <div className={`rounded-2xl max-w-lg w-full p-6 shadow-2xl border space-y-4 max-h-[88vh] flex flex-col ${cardBg}`}>
             <div className="flex items-center justify-between border-b border-slate-300/30 pb-3 shrink-0">
               <div>
@@ -12468,8 +12521,8 @@ Please advise immediate treatment protocol.`;
           FEATURE 14: 72-HOUR POST-STOCKING SURVIVAL CHECK-IN MODAL
          ========================================================= */}
       {survivalModalBooking && (
-        <div className="fixed inset-0 bg-slate-950/75 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className={`rounded-2xl max-w-md w-full p-6 shadow-2xl border space-y-4 ${cardBg}`}>
+        <div data-aqm-modal="true" className="fixed inset-0 overscroll-contain bg-slate-950/75 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div className={`rounded-2xl max-w-md w-full p-6 shadow-2xl max-h-[90vh] overflow-y-auto overscroll-contain border space-y-4 ${cardBg}`}>
             <div className="flex items-center justify-between border-b border-slate-300/30 pb-3">
               <div>
                 <span className="font-mono text-[11px] font-bold text-teal-600">{survivalModalBooking.bookingId} • Batch {survivalModalBooking.batch?.id}</span>
@@ -12521,8 +12574,8 @@ Please advise immediate treatment protocol.`;
         const qrPayload = `AQUAMARK-CRATE:${crateQrBatch.id}|HATCHERY:${crateQrBatch.realName}|STAGE:${crateQrBatch.plStage}|PPT:${crateQrBatch.salinity}|CAA:${crateQrBatch.caaLicense}`;
         const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(qrPayload)}`;
         return (
-          <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-            <div className={`rounded-2xl max-w-sm w-full p-5 sm:p-6 shadow-2xl border-2 border-teal-500 text-center space-y-4 ${cardBg}`}>
+          <div data-aqm-modal="true" className="fixed inset-0 overscroll-contain bg-slate-950/80 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+            <div className={`rounded-2xl max-w-sm w-full p-5 sm:p-6 shadow-2xl max-h-[90vh] overflow-y-auto overscroll-contain border-2 border-teal-500 text-center space-y-4 ${cardBg}`}>
               <div className="flex items-center justify-between border-b border-slate-300/30 pb-2.5">
                 <div className="text-left">
                   <span className="text-[10px] font-extrabold text-teal-600 uppercase tracking-wider block">Oxygen Crate QR</span>
@@ -12574,8 +12627,8 @@ Please advise immediate treatment protocol.`;
 
       {/* OFFICIAL RECEIPT MODAL */}
       {activeInvoice && (
-        <div className="fixed inset-0 bg-slate-950/75 z-50 flex items-center justify-center p-4">
-          <div className={`rounded-2xl max-w-lg w-full p-6 shadow-2xl border-2 border-teal-600 space-y-4 ${cardBg}`}>
+        <div data-aqm-modal="true" className="fixed inset-0 overscroll-contain bg-slate-950/75 z-50 flex items-center justify-center p-4">
+          <div className={`rounded-2xl max-w-lg w-full p-6 shadow-2xl max-h-[90vh] overflow-y-auto overscroll-contain border-2 border-teal-600 space-y-4 ${cardBg}`}>
             <div className="flex items-center justify-between border-b border-slate-300/30 pb-3">
               <div>
                 <h3 className="font-extrabold text-sm">
@@ -12670,8 +12723,8 @@ Please advise immediate treatment protocol.`;
 
       {/* NO INTERNET CONNECTION POPUP OVERLAY (KEEPS USER ON EXACT SAME PAGE) */}
       {(!isOnline || networkError) && (
-        <div className="fixed inset-0 bg-slate-950/75 backdrop-blur-xs z-[9998] flex items-center justify-center p-4">
-          <div className={`rounded-2xl max-w-sm w-full p-6 shadow-2xl border-2 border-rose-500/40 text-center space-y-4 ${cardBg}`}>
+        <div data-aqm-modal="true" className="fixed inset-0 overscroll-contain bg-slate-950/75 backdrop-blur-xs z-[9998] flex items-center justify-center p-4">
+          <div className={`rounded-2xl max-w-sm w-full p-6 shadow-2xl max-h-[90vh] overflow-y-auto overscroll-contain border-2 border-rose-500/40 text-center space-y-4 ${cardBg}`}>
             <div className="w-14 h-14 rounded-2xl bg-rose-500/15 text-rose-500 flex items-center justify-center mx-auto">
               <WifiOff className="w-7 h-7" />
             </div>

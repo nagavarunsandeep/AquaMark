@@ -548,6 +548,59 @@ export default function SuperAdmin() {
 
     const getSellerHatcheryName = (u) => getSellerHatcheryProfile(u)?.realName || '';
 
+    // Global Modal Body Scroll Lock: prevents background page scrolling whenever ANY modal popup is open
+    useEffect(() => {
+        let locked = false;
+        let prevHtmlOverflow = '';
+        let prevBodyOverflow = '';
+        let prevHtmlOverscroll = '';
+        let prevBodyOverscroll = '';
+        let prevBodyPaddingRight = '';
+
+        const syncScrollLock = () => {
+            const hasOpenModal = Boolean(document.querySelector('[data-aqm-modal="true"]'));
+            if (hasOpenModal && !locked) {
+                const scrollbarWidth = Math.max(0, window.innerWidth - document.documentElement.clientWidth);
+                prevHtmlOverflow = document.documentElement.style.overflow;
+                prevBodyOverflow = document.body.style.overflow;
+                prevHtmlOverscroll = document.documentElement.style.overscrollBehavior;
+                prevBodyOverscroll = document.body.style.overscrollBehavior;
+                prevBodyPaddingRight = document.body.style.paddingRight;
+
+                document.documentElement.style.overflow = 'hidden';
+                document.body.style.overflow = 'hidden';
+                document.documentElement.style.overscrollBehavior = 'none';
+                document.body.style.overscrollBehavior = 'none';
+                if (scrollbarWidth > 0) {
+                    document.body.style.paddingRight = `${scrollbarWidth}px`;
+                }
+                locked = true;
+            } else if (!hasOpenModal && locked) {
+                document.documentElement.style.overflow = prevHtmlOverflow;
+                document.body.style.overflow = prevBodyOverflow;
+                document.documentElement.style.overscrollBehavior = prevHtmlOverscroll;
+                document.body.style.overscrollBehavior = prevBodyOverscroll;
+                document.body.style.paddingRight = prevBodyPaddingRight;
+                locked = false;
+            }
+        };
+
+        syncScrollLock();
+        const observer = new MutationObserver(syncScrollLock);
+        observer.observe(document.body, { childList: true, subtree: true });
+
+        return () => {
+            observer.disconnect();
+            if (locked) {
+                document.documentElement.style.overflow = prevHtmlOverflow;
+                document.body.style.overflow = prevBodyOverflow;
+                document.documentElement.style.overscrollBehavior = prevHtmlOverscroll;
+                document.body.style.overscrollBehavior = prevBodyOverscroll;
+                document.body.style.paddingRight = prevBodyPaddingRight;
+            }
+        };
+    }, []);
+
     useEffect(() => {
         setShowDirectBannerBox(false);
         setBookingBannerTarget('buyer');
@@ -3354,8 +3407,8 @@ export default function SuperAdmin() {
           MODAL 1: BOOKING FULL-DETAIL INSPECTOR & DISPUTE RESOLUTION
          ================================================================ */}
             {selectedBooking && (
-                <div className="fixed inset-0 bg-slate-950/75 backdrop-blur-xs z-50 flex items-center justify-center p-3 sm:p-4">
-                    <div className={`rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl border space-y-4 max-h-[88vh] overflow-y-auto ${cardBg}`}>
+                <div data-aqm-modal="true" className="fixed inset-0 overscroll-contain bg-slate-950/75 backdrop-blur-xs z-50 flex items-center justify-center p-3 sm:p-4">
+                    <div className={`rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl border space-y-4 max-h-[88vh] overflow-y-auto overscroll-contain ${cardBg}`}>
                         <div className="flex items-start justify-between gap-2 border-b border-slate-500/20 pb-3">
                             <div>
                                 <div className="flex items-center gap-2">
@@ -3426,8 +3479,8 @@ export default function SuperAdmin() {
                 const batchBks = bookingsList.filter((b) => b.batch?.id === selectedBatch.id && b.packingStatus !== 'CANCELLED');
                 const batchGmv = batchBks.reduce((s, b) => s + (Number(b.totalSeedCost) || 0), 0);
                 return (
-                    <div className="fixed inset-0 bg-slate-950/75 backdrop-blur-xs z-50 flex items-center justify-center p-3 sm:p-4">
-                        <div className={`rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl border space-y-4 max-h-[88vh] overflow-y-auto ${cardBg}`}>
+                    <div data-aqm-modal="true" className="fixed inset-0 overscroll-contain bg-slate-950/75 backdrop-blur-xs z-50 flex items-center justify-center p-3 sm:p-4">
+                        <div className={`rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl border space-y-4 max-h-[88vh] overflow-y-auto overscroll-contain ${cardBg}`}>
                             <div className="flex items-start justify-between gap-2 border-b border-slate-500/20 pb-3">
                                 <div>
                                     <span className="font-mono text-xs font-bold text-teal-500">{selectedBatch.id}</span>
@@ -3485,8 +3538,8 @@ export default function SuperAdmin() {
                     (v) => String(v.phone || '').replace(/\D/g, '').slice(-10) === cleanPh && v.role === selectedUser.role
                 );
                 return (
-                    <div className="fixed inset-0 bg-slate-950/75 backdrop-blur-xs z-50 flex items-center justify-center p-3 sm:p-4">
-                        <div className={`rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl border space-y-4 max-h-[90vh] overflow-y-auto ${cardBg}`}>
+                    <div data-aqm-modal="true" className="fixed inset-0 overscroll-contain bg-slate-950/75 backdrop-blur-xs z-50 flex items-center justify-center p-3 sm:p-4">
+                        <div className={`rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl border space-y-4 max-h-[90vh] overflow-y-auto overscroll-contain ${cardBg}`}>
                             <div className="flex items-start justify-between gap-2 border-b border-slate-500/20 pb-3">
                                 <div>
                                     <div className="flex items-center gap-2">
@@ -3688,8 +3741,8 @@ export default function SuperAdmin() {
                     : null;
 
                 return (
-                    <div className="fixed inset-0 bg-slate-950/75 backdrop-blur-xs z-50 flex items-center justify-center p-3 sm:p-4">
-                        <div className={`rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl border space-y-4 max-h-[90vh] overflow-y-auto ${cardBg}`}>
+                    <div data-aqm-modal="true" className="fixed inset-0 overscroll-contain bg-slate-950/75 backdrop-blur-xs z-50 flex items-center justify-center p-3 sm:p-4">
+                        <div className={`rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl border space-y-4 max-h-[90vh] overflow-y-auto overscroll-contain ${cardBg}`}>
                             <div className="flex items-start justify-between gap-2 border-b border-slate-500/20 pb-3">
                                 <div className="min-w-0">
                                     <div className="flex items-center gap-2 flex-wrap">
@@ -3790,8 +3843,8 @@ export default function SuperAdmin() {
             })()}
             {/* ADMIN PAUSE BATCH REASON MODAL */}
             {pauseReasonBatch && (
-                <div
-                    className="fixed inset-0 bg-slate-950/80 backdrop-blur-xs z-[70] flex items-center justify-center p-4"
+                <div data-aqm-modal="true"
+                    className="fixed inset-0 overscroll-contain bg-slate-950/80 backdrop-blur-xs z-[70] flex items-center justify-center p-4"
                     onClick={(e) => { if (e.target === e.currentTarget && !pauseReasonSaving) setPauseReasonBatch(null); }}
                 >
                     <form
