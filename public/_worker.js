@@ -376,11 +376,31 @@ export default {
                     );
                 }
 
+                let finalStatus = rzpData.status;
+                // Auto-capture if payment is still in 'authorized' state so it settles & can be refunded anytime
+                if (finalStatus === "authorized" && rzpData.amount > 0) {
+                    const capRes = await fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(paymentId)}/capture`, {
+                        method: "POST",
+                        headers: {
+                            Authorization: `Basic ${basicAuth}`,
+                            "Content-Type": "application/json",
+                        },
+                        body: JSON.stringify({
+                            amount: rzpData.amount,
+                            currency: rzpData.currency || "INR",
+                        }),
+                    });
+                    if (capRes.ok) {
+                        const capData = await capRes.json().catch(() => ({}));
+                        finalStatus = capData.status || "captured";
+                    }
+                }
+
                 return withSecurityHeaders(
                     Response.json({
                         verified: true,
                         paymentId: rzpData.id,
-                        status: rzpData.status,
+                        status: finalStatus,
                         amountInr: (rzpData.amount || 0) / 100,
                         method: rzpData.method || "razorpay",
                     })
@@ -440,6 +460,46 @@ export default {
                 let totalRefundedPaise = 0;
 
                 for (const pid of validPids) {
+                    // Check payment status first; if 'authorized', auto-capture it before refunding
+                    const payCheckRes = await fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(pid)}`, {
+                        method: "GET",
+                        headers: { Authorization: `Basic ${basicAuth}` },
+                    });
+                    if (payCheckRes.ok) {
+                        const payInfo = await payCheckRes.json().catch(() => ({}));
+                        if (payInfo.status === "refunded") {
+                            refunds.push({
+                                paymentId: pid,
+                                refundId: "ALREADY_REFUNDED",
+                                amountInr: Math.round(((payInfo.amount_refunded || payInfo.amount || 0) / 100) * 100) / 100,
+                                status: "processed",
+                                speedProcessed: "already_refunded",
+                            });
+                            totalRefundedPaise += Number(payInfo.amount_refunded || payInfo.amount || 0);
+                            continue;
+                        }
+                        if (payInfo.status === "authorized" && Number(payInfo.amount) > 0) {
+                            const capRes = await fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(pid)}/capture`, {
+                                method: "POST",
+                                headers: {
+                                    Authorization: `Basic ${basicAuth}`,
+                                    "Content-Type": "application/json",
+                                },
+                                body: JSON.stringify({
+                                    amount: payInfo.amount,
+                                    currency: payInfo.currency || "INR",
+                                }),
+                            });
+                            if (!capRes.ok) {
+                                const capErr = await capRes.json().catch(() => ({}));
+                                const capDesc = capErr?.error?.description || `Auto-capture failed (HTTP ${capRes.status})`;
+                                return withSecurityHeaders(
+                                    Response.json({ ok: false, error: `Razorpay Auto-Capture Failed for ${pid}: ${capDesc}` }, { status: 402 })
+                                );
+                            }
+                        }
+                    }
+
                     const rzpRes = await fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(pid)}/refund`, {
                         method: "POST",
                         headers: {
