@@ -2389,13 +2389,23 @@ function AquaMarkApp() {
     };
 
     setRegisteredUsers(prev => ({ ...prev, [roleKey]: userRecord }));
+    const signupNowIso = new Date().toISOString();
     await supabase.from('app_users').upsert({
       phone: roleKey,
       name: finalName,
       role: loginRole,
       password: hashedPassword,
-      last_login: new Date().toISOString()
+      last_login: signupNowIso
     });
+
+    // Record exact signup timestamp in app_kv_store ('user_signups') without altering app_users schema
+    try {
+      const { data: freshSignups } = await supabase.from('app_kv_store').select('value').eq('key', 'user_signups').maybeSingle();
+      const prevMap = (freshSignups?.value && typeof freshSignups.value === 'object') ? freshSignups.value : {};
+      if (!prevMap[roleKey]) {
+        await saveKvToSupabase('user_signups', { ...prevMap, [roleKey]: signupNowIso });
+      }
+    } catch { /* ignore */ }
 
     if (verifiedEmail) {
       let latestEmails = userEmails;

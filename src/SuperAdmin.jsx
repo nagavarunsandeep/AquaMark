@@ -1297,6 +1297,16 @@ export default function SuperAdmin() {
         return sorted;
     }, [dateFilteredBookings, bookingSearch, bookingFilter, bookingSort]);
 
+    const getUserCreatedIso = (u) => {
+        if (!u) return { iso: null, exact: false };
+        const key = u.rawKey || u.phone;
+        const kvTs = (kvStore?.user_signups && typeof kvStore.user_signups === 'object') ? kvStore.user_signups[key] : null;
+        if (u.created_at) return { iso: u.created_at, exact: true };
+        if (kvTs) return { iso: kvTs, exact: true };
+        if (u.last_login) return { iso: u.last_login, exact: false };
+        return { iso: null, exact: false };
+    };
+
     const filteredUsers = useMemo(() => {
         const q = userSearch.trim().toLowerCase();
         const list = usersList.filter((u) => {
@@ -1306,6 +1316,16 @@ export default function SuperAdmin() {
         });
         const sorted = [...list];
         sorted.sort((a, b) => {
+            if (userSort === 'signup_newest') {
+                const ta = new Date(getUserCreatedIso(a).iso || 0).getTime() || 0;
+                const tb = new Date(getUserCreatedIso(b).iso || 0).getTime() || 0;
+                return tb - ta;
+            }
+            if (userSort === 'signup_oldest') {
+                const ta = new Date(getUserCreatedIso(a).iso || 0).getTime() || 0;
+                const tb = new Date(getUserCreatedIso(b).iso || 0).getTime() || 0;
+                return ta - tb;
+            }
             if (userSort === 'oldest_login') return (new Date(a.last_login || 0).getTime() || 0) - (new Date(b.last_login || 0).getTime() || 0);
             if (userSort === 'name_az') return String(a.name || '').localeCompare(String(b.name || ''));
             if (userSort === 'name_za') return String(b.name || '').localeCompare(String(a.name || ''));
@@ -1314,7 +1334,7 @@ export default function SuperAdmin() {
             return (new Date(b.last_login || 0).getTime() || 0) - (new Date(a.last_login || 0).getTime() || 0);
         });
         return sorted;
-    }, [usersList, userSearch, userRoleFilter, userSort]);
+    }, [usersList, userSearch, userRoleFilter, userSort, kvStore]);
 
     const filteredBatches = useMemo(() => {
         const q = batchSearch.trim().toLowerCase();
@@ -2402,6 +2422,8 @@ export default function SuperAdmin() {
                                         className="bg-transparent font-bold text-xs outline-none cursor-pointer"
                                         aria-label="Sort Users"
                                     >
+                                        <option value="signup_newest" className="text-slate-900">Sort: Newest Signups</option>
+                                        <option value="signup_oldest" className="text-slate-900">Sort: Oldest Signups</option>
                                         <option value="latest_login" className="text-slate-900">Sort: Latest Login</option>
                                         <option value="oldest_login" className="text-slate-900">Sort: Oldest Login</option>
                                         <option value="name_az" className="text-slate-900">Sort: Name A–Z</option>
@@ -2415,8 +2437,8 @@ export default function SuperAdmin() {
                                     onClick={() =>
                                         exportCsv(
                                             `AquaMark_Users_${new Date().toISOString().slice(0, 10)}.csv`,
-                                            ['Name', 'Phone', 'Role', 'Security', 'Last Login'],
-                                            filteredUsers.map((u) => [u.name, String(u.phone || '').replace(/^(buyer|seller|mediator)_/, ''), u.role, String(u.password || '').startsWith('pbkdf2_v1$') ? 'PBKDF2 Hashed' : 'Legacy', u.last_login || ''])
+                                            ['Name', 'Phone', 'Role', 'Security', 'Account Created', 'Last Login'],
+                                            filteredUsers.map((u) => [u.name, String(u.phone || '').replace(/^(buyer|seller|mediator)_/, ''), u.role, String(u.password || '').startsWith('pbkdf2_v1$') ? 'PBKDF2 Hashed' : 'Legacy', getUserCreatedIso(u).iso || '', u.last_login || ''])
                                         )
                                     }
                                     className={`px-3.5 py-2 rounded-xl border text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer ${subBg}`}
@@ -2458,6 +2480,16 @@ export default function SuperAdmin() {
                                         <div>
                                             <p className="font-extrabold text-sm">{u.name || 'Unnamed User'}</p>
                                             <p className="font-mono opacity-75">+91 {cleanPh}</p>
+                                            {(() => {
+                                                const createdInfo = getUserCreatedIso(u);
+                                                if (!createdInfo.iso) return null;
+                                                return (
+                                                    <p className="text-[10px] opacity-65 mt-0.5">
+                                                        Signed up: {new Date(createdInfo.iso).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                                                        {!createdInfo.exact ? ' (est.)' : ''}
+                                                    </p>
+                                                );
+                                            })()}
                                         </div>
                                         <div className="flex items-center gap-2">
                                             <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold inline-flex items-center gap-1 ${isHashed ? 'bg-emerald-500/15 text-emerald-500' : 'bg-amber-500/15 text-amber-500'}`}>
@@ -3309,6 +3341,28 @@ export default function SuperAdmin() {
                                         </div>
                                     </div>
                                 )}
+                                {(() => {
+                                    const userEmail = (kvStore?.user_emails && typeof kvStore.user_emails === 'object') ? kvStore.user_emails[selectedUser.rawKey || selectedUser.phone] : '';
+                                    const createdInfo = getUserCreatedIso(selectedUser);
+                                    return (
+                                        <>
+                                            {userEmail && (
+                                                <div className="flex justify-between gap-2 py-1 border-b border-slate-500/15">
+                                                    <span>Email:</span>
+                                                    <b className="font-mono truncate max-w-[210px]" title={userEmail}>{userEmail}</b>
+                                                </div>
+                                            )}
+                                            <div className="flex justify-between gap-2 py-1 border-b border-slate-500/15">
+                                                <span>Account Created:</span>
+                                                <b className="text-right">
+                                                    {createdInfo.iso
+                                                        ? `${new Date(createdInfo.iso).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}${!createdInfo.exact ? ' (est.)' : ''}`
+                                                        : '-'}
+                                                </b>
+                                            </div>
+                                        </>
+                                    );
+                                })()}
                                 <div className="flex justify-between py-1 border-b border-slate-500/15"><span>Related Bookings:</span><b>{userBks.length} Orders (₹{totalVol.toLocaleString('en-IN')})</b></div>
                                 <div className="flex justify-between py-1"><span>Last Login:</span><b>{selectedUser.last_login ? new Date(selectedUser.last_login).toLocaleString('en-IN') : '-'}</b></div>
                             </div>
