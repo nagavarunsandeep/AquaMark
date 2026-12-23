@@ -6,7 +6,8 @@ import {
     Eye, EyeOff, AlertTriangle, Send, Copy, Layers, Calendar,
     PhoneCall, MapPin, ExternalLink, ShieldAlert, BarChart3,
     Video, Printer, Award, Clock, ChevronRight, Filter,
-    Activity, Smartphone, Monitor, Tablet, Globe, Wifi, KeyRound
+    Activity, Smartphone, Monitor, Tablet, Globe, Wifi, KeyRound,
+    ArrowUpDown, X, Check
 } from 'lucide-react';
 import { supabase } from './supabaseClient';
 
@@ -18,18 +19,71 @@ import { supabase } from './supabaseClient';
 // ============================================================================
 
 export default function SuperAdmin() {
-    const [isUnlocked, setIsUnlocked] = useState(() => sessionStorage.getItem('aqm_super_admin_ok') === '1');
+    const ADMIN_SESSION_TIMEOUT_MS = 10 * 60 * 1000; // 10 minutes auto-lock
+    const [isUnlocked, setIsUnlocked] = useState(() => {
+        try {
+            const exp = Number(localStorage.getItem('aqm_super_admin_exp') || 0);
+            if (exp > Date.now()) return true;
+            localStorage.removeItem('aqm_super_admin_exp');
+            sessionStorage.removeItem('aqm_super_admin_ok');
+        } catch { /* ignore */ }
+        return false;
+    });
+    const [adminLockRemainingSec, setAdminLockRemainingSec] = useState(600);
     const [adminPassInput, setAdminPassInput] = useState('');
     const [showPass, setShowPass] = useState(false);
     const [authError, setAuthError] = useState('');
     const [authLoading, setAuthLoading] = useState(false);
 
-    const [darkMode, setDarkMode] = useState(true);
+    // 3-Mode Theme Switcher: 'light' | 'dark' | 'system'
+    const [themeMode, setThemeMode] = useState(() => {
+        try {
+            const saved = localStorage.getItem('aquamark_theme_mode');
+            if (saved === 'light' || saved === 'dark' || saved === 'system') return saved;
+        } catch { /* ignore */ }
+        return 'system';
+    });
+    const [systemDark, setSystemDark] = useState(() =>
+        typeof window !== 'undefined' && window.matchMedia
+            ? window.matchMedia('(prefers-color-scheme: dark)').matches
+            : true
+    );
+    const [showThemeMenu, setShowThemeMenu] = useState(false);
+    const themeMenuRef = useRef(null);
+    const darkMode = themeMode === 'dark' || (themeMode === 'system' && systemDark);
+
+    useEffect(() => {
+        if (typeof window === 'undefined' || !window.matchMedia) return;
+        const mq = window.matchMedia('(prefers-color-scheme: dark)');
+        const onChange = (e) => setSystemDark(e.matches);
+        setSystemDark(mq.matches);
+        mq.addEventListener?.('change', onChange);
+        return () => mq.removeEventListener?.('change', onChange);
+    }, []);
+
+    useEffect(() => {
+        try { localStorage.setItem('aquamark_theme_mode', themeMode); } catch { /* ignore */ }
+    }, [themeMode]);
+
+    useEffect(() => {
+        if (!showThemeMenu) return;
+        const onDocClick = (e) => {
+            if (themeMenuRef.current && !themeMenuRef.current.contains(e.target)) setShowThemeMenu(false);
+        };
+        document.addEventListener('mousedown', onDocClick);
+        document.addEventListener('touchstart', onDocClick);
+        return () => {
+            document.removeEventListener('mousedown', onDocClick);
+            document.removeEventListener('touchstart', onDocClick);
+        };
+    }, [showThemeMenu]);
+
     const [activeTab, setActiveTab] = useState('bookings'); // bookings | dispatch | hatcheries | brokers | users | analytics | security | broadcast
     const [loading, setLoading] = useState(false);
     const [lastSyncedAt, setLastSyncedAt] = useState('');
     const [autoRefresh, setAutoRefresh] = useState(false);
-    const [toast, setToast] = useState('');
+    const [toast, setToast] = useState(null); // { msg, type: 'success' | 'error' }
+    const toastTimerRef = useRef(null);
 
     // Data
     const [usersList, setUsersList] = useState([]);
@@ -61,12 +115,12 @@ export default function SuperAdmin() {
                     source: data.source || 'Live Daily Feed',
                     zones: data.zones
                 });
-                showToast('Synced fresh daily rates from live feed! Review & click Publish.');
+                notify('Synced fresh daily rates from live feed! Review & click Publish.');
             } else {
-                showToast('Could not fetch live feed; edit rates manually below.');
+                notify('Could not fetch live feed; edit rates manually below.');
             }
         } catch {
-            showToast('Live feed fetch failed (offline or local dev). Edit manually below.');
+            notify('Live feed fetch failed (offline or local dev). Edit manually below.');
         } finally {
             setRatesSyncing(false);
         }
@@ -94,9 +148,9 @@ export default function SuperAdmin() {
             if (error) throw error;
             setKvStore((prev) => ({ ...prev, market_rates: payload }));
             setAdminRatesDraft(payload);
-            showToast('Live multi-zone market rates published to all users!');
+            notify('Live multi-zone market rates published to all users!');
         } catch (e) {
-            showToast(`Publish failed: ${e.message}`);
+            notify(`Publish failed: ${e.message}`);
         } finally {
             setRatesSyncing(false);
         }
@@ -113,6 +167,11 @@ export default function SuperAdmin() {
     const [userRoleFilter, setUserRoleFilter] = useState('ALL'); // ALL | buyer | seller | mediator
     const [batchSearch, setBatchSearch] = useState('');
     const [batchStatusFilter, setBatchStatusFilter] = useState('ALL'); // ALL | LIVE | PAUSED | SOLD
+    const [bookingSort, setBookingSort] = useState('newest');
+    const [userSort, setUserSort] = useState('latest_login');
+    const [batchSort, setBatchSort] = useState('newest');
+    const [brokerSort, setBrokerSort] = useState('orders_desc');
+    const [supportSort, setSupportSort] = useState('newest');
 
     // Rich Detail Inspector Modals
     const [selectedBooking, setSelectedBooking] = useState(null);
@@ -315,10 +374,58 @@ export default function SuperAdmin() {
         document.title = 'AquaMark | Super Admin';
     }, []);
 
-    const notify = (msg) => {
-        setToast(msg);
-        setTimeout(() => setToast(''), 3500);
+    const notify = (msg, explicitType) => {
+        if (!msg) return;
+        const text = String(msg);
+        const isErr = explicitType === 'error' || (!explicitType && /(fail|error|invalid|wrong|incorrect|locked|unable|missing|not set|denied|cancel)/i.test(text));
+        setToast({ msg: text, type: isErr ? 'error' : 'success' });
+        if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+        toastTimerRef.current = setTimeout(() => setToast(null), isErr ? 5200 : 3800);
     };
+
+    useEffect(() => {
+        if (authError) notify(authError, 'error');
+    }, [authError]);
+
+    // 10-minute auto-lock timer (resets on active interaction, locks immediately if expired on return)
+    useEffect(() => {
+        if (!isUnlocked) return;
+        let lastTouch = Date.now();
+        const bumpExpiry = () => {
+            const now = Date.now();
+            if (now - lastTouch < 10000) return;
+            lastTouch = now;
+            try {
+                localStorage.setItem('aqm_super_admin_exp', String(now + ADMIN_SESSION_TIMEOUT_MS));
+            } catch { /* ignore */ }
+        };
+        const checkExpiry = () => {
+            let exp = 0;
+            try { exp = Number(localStorage.getItem('aqm_super_admin_exp') || 0); } catch { /* ignore */ }
+            const rem = Math.max(0, Math.ceil((exp - Date.now()) / 1000));
+            setAdminLockRemainingSec(rem);
+            if (rem <= 0) {
+                try {
+                    localStorage.removeItem('aqm_super_admin_exp');
+                    sessionStorage.removeItem('aqm_super_admin_ok');
+                } catch { /* ignore */ }
+                setIsUnlocked(false);
+                setAdminPassInput('');
+                notify('Session auto-locked after 10 minutes of inactivity. Please re-enter password.', 'error');
+            }
+        };
+        checkExpiry();
+        const interval = setInterval(checkExpiry, 1000);
+        const onVis = () => { if (document.visibilityState === 'visible') checkExpiry(); };
+        const events = ['mousedown', 'keydown', 'touchstart', 'scroll', 'click'];
+        events.forEach(ev => window.addEventListener(ev, bumpExpiry, { passive: true }));
+        document.addEventListener('visibilitychange', onVis);
+        return () => {
+            clearInterval(interval);
+            events.forEach(ev => window.removeEventListener(ev, bumpExpiry));
+            document.removeEventListener('visibilitychange', onVis);
+        };
+    }, [isUnlocked]);
 
     const copyText = (val, label = 'Copied') => {
         if (!val) return;
@@ -352,7 +459,8 @@ export default function SuperAdmin() {
             if (res.ok) {
                 const data = await res.json();
                 if (data?.ok) {
-                    sessionStorage.setItem('aqm_super_admin_ok', '1');
+                    localStorage.setItem('aqm_super_admin_exp', String(Date.now() + ADMIN_SESSION_TIMEOUT_MS));
+                    setAdminLockRemainingSec(600);
                     setIsUnlocked(true);
                     setAdminPassInput('');
                     setAuthLoading(false);
@@ -379,7 +487,8 @@ export default function SuperAdmin() {
             const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
             const localSecret = import.meta.env.VITE_ADMIN_SECRET;
             if (isLocal && localSecret && pwd === localSecret) {
-                sessionStorage.setItem('aqm_super_admin_ok', '1');
+                localStorage.setItem('aqm_super_admin_exp', String(Date.now() + ADMIN_SESSION_TIMEOUT_MS));
+                setAdminLockRemainingSec(600);
                 setIsUnlocked(true);
                 setAdminPassInput('');
                 setAuthLoading(false);
@@ -391,7 +500,8 @@ export default function SuperAdmin() {
             const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
             const localSecret = import.meta.env.VITE_ADMIN_SECRET;
             if (isLocal && localSecret && pwd === localSecret) {
-                sessionStorage.setItem('aqm_super_admin_ok', '1');
+                localStorage.setItem('aqm_super_admin_exp', String(Date.now() + ADMIN_SESSION_TIMEOUT_MS));
+                setAdminLockRemainingSec(600);
                 setIsUnlocked(true);
                 setAdminPassInput('');
             } else {
@@ -403,9 +513,13 @@ export default function SuperAdmin() {
     };
 
     const handleLockAdmin = () => {
-        sessionStorage.removeItem('aqm_super_admin_ok');
+        try {
+            localStorage.removeItem('aqm_super_admin_exp');
+            sessionStorage.removeItem('aqm_super_admin_ok');
+        } catch { /* ignore */ }
         setIsUnlocked(false);
         setAdminPassInput('');
+        notify('Super Admin portal locked.');
     };
 
     const fetchAllData = async (silent = false) => {
@@ -1145,10 +1259,18 @@ export default function SuperAdmin() {
         win.document.close();
     };
 
-    // Filtered lists
+    // Filtered & Sorted lists
+    const parseBkTime = (bk) => {
+        if (bk._createdAt) return new Date(bk._createdAt).getTime() || 0;
+        if (bk.created_at) return new Date(bk.created_at).getTime() || 0;
+        const m = String(bk.date || '').match(/(\d{1,2})[/-](\d{1,2})[/-](\d{4})/);
+        if (m) return new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1])).getTime() || 0;
+        return 0;
+    };
+
     const filteredBookings = useMemo(() => {
         const q = bookingSearch.trim().toLowerCase();
-        return dateFilteredBookings.filter((bk) => {
+        const list = dateFilteredBookings.filter((bk) => {
             const isSettled = bk.settlement?.status === 'BALANCE_CLEARED';
             const isCancelled = bk.packingStatus === 'CANCELLED' || bk.settlement?.status === 'CANCELLED_NON_REFUNDABLE' || bk.settlement?.status === 'CANCELLED_REFUNDED';
             if (bookingFilter === 'SETTLED' && !isSettled) return false;
@@ -1160,37 +1282,160 @@ export default function SuperAdmin() {
             }
             return true;
         });
-    }, [dateFilteredBookings, bookingSearch, bookingFilter]);
+        const sorted = [...list];
+        sorted.sort((a, b) => {
+            if (bookingSort === 'oldest') return parseBkTime(a) - parseBkTime(b);
+            if (bookingSort === 'amount_desc') return (Number(b.totalSeedCost) || 0) - (Number(a.totalSeedCost) || 0);
+            if (bookingSort === 'amount_asc') return (Number(a.totalSeedCost) || 0) - (Number(b.totalSeedCost) || 0);
+            if (bookingSort === 'qty_desc') return (Number(b.quantity) || 0) - (Number(a.quantity) || 0);
+            if (bookingSort === 'qty_asc') return (Number(a.quantity) || 0) - (Number(b.quantity) || 0);
+            if (bookingSort === 'farmer_az') return String(a.farmerName || '').localeCompare(String(b.farmerName || ''));
+            if (bookingSort === 'hatchery_az') return String(a.batch?.realName || '').localeCompare(String(b.batch?.realName || ''));
+            return parseBkTime(b) - parseBkTime(a);
+        });
+        return sorted;
+    }, [dateFilteredBookings, bookingSearch, bookingFilter, bookingSort]);
 
     const filteredUsers = useMemo(() => {
         const q = userSearch.trim().toLowerCase();
-        return usersList.filter((u) => {
+        const list = usersList.filter((u) => {
             if (userRoleFilter !== 'ALL' && u.role !== userRoleFilter) return false;
             if (q && !`${u.name} ${u.phone} ${u.role}`.toLowerCase().includes(q)) return false;
             return true;
         });
-    }, [usersList, userSearch, userRoleFilter]);
+        const sorted = [...list];
+        sorted.sort((a, b) => {
+            if (userSort === 'oldest_login') return (new Date(a.last_login || 0).getTime() || 0) - (new Date(b.last_login || 0).getTime() || 0);
+            if (userSort === 'name_az') return String(a.name || '').localeCompare(String(b.name || ''));
+            if (userSort === 'name_za') return String(b.name || '').localeCompare(String(a.name || ''));
+            if (userSort === 'role_az') return String(a.role || '').localeCompare(String(b.role || ''));
+            if (userSort === 'phone_az') return String(a.phone || '').localeCompare(String(b.phone || ''));
+            return (new Date(b.last_login || 0).getTime() || 0) - (new Date(a.last_login || 0).getTime() || 0);
+        });
+        return sorted;
+    }, [usersList, userSearch, userRoleFilter, userSort]);
 
     const filteredBatches = useMemo(() => {
         const q = batchSearch.trim().toLowerCase();
-        return batchesList.filter((b) => {
+        const list = batchesList.filter((b) => {
             if (batchStatusFilter === 'LIVE' && (b.paused || (b.availableStock || 0) <= 0)) return false;
             if (batchStatusFilter === 'PAUSED' && !b.paused) return false;
             if (batchStatusFilter === 'SOLD' && (b.availableStock || 0) > 0) return false;
             if (q && !`${b.id} ${b.realName} ${b.hatcheryCode} ${b.zone} ${b.species} ${b.ownerPhone}`.toLowerCase().includes(q)) return false;
             return true;
         });
-    }, [batchesList, batchSearch, batchStatusFilter]);
+        const sorted = [...list];
+        sorted.sort((a, b) => {
+            if (batchSort === 'stock_desc') return (Number(b.availableStock) || 0) - (Number(a.availableStock) || 0);
+            if (batchSort === 'stock_asc') return (Number(a.availableStock) || 0) - (Number(b.availableStock) || 0);
+            if (batchSort === 'price_asc') return (Number(a.pricePer1000) || 0) - (Number(b.pricePer1000) || 0);
+            if (batchSort === 'price_desc') return (Number(b.pricePer1000) || 0) - (Number(a.pricePer1000) || 0);
+            if (batchSort === 'name_az') return String(a.realName || '').localeCompare(String(b.realName || ''));
+            return 0;
+        });
+        return sorted;
+    }, [batchesList, batchSearch, batchStatusFilter, batchSort]);
+
+    const sortedBrokerLedger = useMemo(() => {
+        const sorted = [...brokerLedger];
+        sorted.sort((a, b) => {
+            if (brokerSort === 'cleared_desc') return (b.clearedComm || 0) - (a.clearedComm || 0);
+            if (brokerSort === 'held_desc') return (b.heldComm || 0) - (a.heldComm || 0);
+            if (brokerSort === 'margin_desc') return (b.extraMargin || 0) - (a.extraMargin || 0);
+            if (brokerSort === 'name_az') return String(a.name || '').localeCompare(String(b.name || ''));
+            return (b.orders || 0) - (a.orders || 0);
+        });
+        return sorted;
+    }, [brokerLedger, brokerSort]);
 
     const pageBg = darkMode ? 'bg-slate-950 text-slate-100' : 'bg-slate-50 text-slate-900';
     const cardBg = darkMode ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-900';
     const subBg = darkMode ? 'bg-slate-800/80 border-slate-700 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-800';
     const inputCls = darkMode ? 'bg-slate-950 border-slate-700 text-white placeholder-slate-500' : 'bg-white border-slate-300 text-slate-900 placeholder-slate-400';
 
+    const renderFloatingToast = () => {
+        if (!toast) return null;
+        const isErr = toast.type === 'error';
+        return (
+            <div
+                role="alert"
+                className={`fixed bottom-5 left-1/2 -translate-x-1/2 sm:left-auto sm:translate-x-0 sm:right-6 sm:bottom-6 z-[10000] w-[calc(100vw-2rem)] max-w-sm sm:w-auto sm:min-w-[300px] sm:max-w-md px-4 py-3.5 rounded-2xl shadow-2xl border-2 flex items-start gap-3 transition-all ${isErr
+                        ? 'bg-rose-950/95 text-rose-50 border-rose-500 ring-4 ring-rose-500/25'
+                        : 'bg-slate-900/95 text-white border-emerald-500 ring-4 ring-emerald-500/20'
+                    }`}
+            >
+                <div className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${isErr ? 'bg-rose-500/25 text-rose-300' : 'bg-emerald-500/20 text-emerald-300'}`}>
+                    {isErr ? <AlertTriangle className="w-4 h-4" /> : <CheckCircle2 className="w-4 h-4" />}
+                </div>
+                <div className="flex-1 min-w-0">
+                    <p className={`text-[10px] font-black uppercase tracking-wider ${isErr ? 'text-rose-300' : 'text-emerald-300'}`}>
+                        {isErr ? 'Alert' : 'Updated'}
+                    </p>
+                    <p className="text-xs font-bold leading-snug break-words">{toast.msg}</p>
+                </div>
+                <button
+                    type="button"
+                    onClick={() => setToast(null)}
+                    className="p-1 rounded-lg opacity-70 hover:opacity-100 hover:bg-white/10 cursor-pointer shrink-0"
+                    aria-label="Dismiss"
+                >
+                    <X className="w-3.5 h-3.5" />
+                </button>
+            </div>
+        );
+    };
+
+    const renderThemePicker = (compact = false) => (
+        <div ref={themeMenuRef} className="relative shrink-0">
+            <button
+                type="button"
+                onClick={() => setShowThemeMenu(prev => !prev)}
+                className={`${compact ? 'p-1.5 sm:p-2' : 'p-2'} rounded-xl border cursor-pointer shrink-0 inline-flex items-center justify-center ${subBg}`}
+                title={`Theme: ${themeMode === 'system' ? 'System Default' : themeMode === 'dark' ? 'Dark' : 'Light'}`}
+                aria-label="Theme switcher"
+            >
+                {themeMode === 'light' ? (
+                    <Sun className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-500" />
+                ) : themeMode === 'dark' ? (
+                    <Moon className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-indigo-400" />
+                ) : (
+                    <Monitor className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-teal-500" />
+                )}
+            </button>
+            {showThemeMenu && (
+                <div className={`absolute right-0 mt-2 w-44 rounded-2xl border shadow-2xl p-1.5 z-[80] space-y-0.5 ${cardBg}`}>
+                    {[
+                        { id: 'light', label: 'Light', Icon: Sun, cls: 'text-amber-500' },
+                        { id: 'dark', label: 'Dark', Icon: Moon, cls: 'text-indigo-400' },
+                        { id: 'system', label: 'System Default', Icon: Monitor, cls: 'text-teal-500' },
+                    ].map(({ id, label, Icon, cls }) => (
+                        <button
+                            key={id}
+                            type="button"
+                            onClick={() => { setThemeMode(id); setShowThemeMenu(false); }}
+                            className={`w-full px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-between gap-2 cursor-pointer transition ${themeMode === id ? 'bg-teal-500/15 text-teal-500' : 'hover:bg-slate-500/10'
+                                }`}
+                        >
+                            <span className="inline-flex items-center gap-2">
+                                <Icon className={`w-3.5 h-3.5 ${cls}`} />
+                                {label}
+                            </span>
+                            {themeMode === id && <Check className="w-3.5 h-3.5 text-teal-500" />}
+                        </button>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+
     // LOCKED LOGIN GATE
     if (!isUnlocked) {
         return (
-            <div className={`min-h-screen flex items-center justify-center p-4 font-sans ${pageBg}`}>
+            <div className={`min-h-screen flex items-center justify-center p-4 font-sans relative ${pageBg}`}>
+                {renderFloatingToast()}
+                <div className="fixed top-4 right-4 z-50">
+                    {renderThemePicker(false)}
+                </div>
                 <div className={`max-w-md w-full rounded-3xl border p-6 sm:p-8 shadow-xl space-y-5 ${cardBg}`}>
                     <div className="flex items-center gap-3">
                         <div className="w-12 h-12 rounded-2xl bg-teal-50 border border-teal-200 flex items-center justify-center p-1.5 shrink-0">
@@ -1252,12 +1497,7 @@ export default function SuperAdmin() {
 
     return (
         <div className={`min-h-screen font-sans pb-14 overflow-x-hidden ${pageBg}`}>
-            {toast && (
-                <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white border border-teal-500/40 px-4 py-2.5 rounded-2xl shadow-2xl text-xs font-bold flex items-center gap-2 max-w-[92vw]">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                    <span className="truncate">{toast}</span>
-                </div>
-            )}
+            {renderFloatingToast()}
 
             {/* TOP NAVBAR — CLEAN SINGLE-LINE MOBILE ACTIONS */}
             <header className={`border-b sticky top-0 z-40 ${cardBg}`}>
@@ -1305,14 +1545,15 @@ export default function SuperAdmin() {
                             <Printer className="w-3.5 h-3.5 text-teal-500 shrink-0" />
                             <span className="hidden sm:inline">Report</span>
                         </button>
-                        <button
-                            type="button"
-                            onClick={() => setDarkMode(!darkMode)}
-                            className={`p-1.5 sm:p-2 rounded-xl border cursor-pointer shrink-0 ${subBg}`}
-                            title="Toggle Theme"
+                        {renderThemePicker(true)}
+                        <span
+                            className={`px-2 py-1.5 rounded-xl border text-[10px] sm:text-[11px] font-mono font-bold inline-flex items-center gap-1 shrink-0 ${adminLockRemainingSec <= 60 ? 'border-rose-500/50 text-rose-500 bg-rose-500/10' : subBg
+                                }`}
+                            title="Auto-locks after 10 minutes of inactivity"
                         >
-                            {darkMode ? <Sun className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-400" /> : <Moon className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-slate-700" />}
-                        </button>
+                            <Clock className="w-3 h-3 shrink-0" />
+                            {String(Math.floor(adminLockRemainingSec / 60)).padStart(2, '0')}:{String(adminLockRemainingSec % 60).padStart(2, '0')}
+                        </span>
                         <button
                             type="button"
                             onClick={handleLockAdmin}
@@ -1601,10 +1842,10 @@ export default function SuperAdmin() {
                                         <h2 className="text-sm sm:text-base font-extrabold">Live Site Visitors (Real-Time)</h2>
                                         <span
                                             className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full inline-flex items-center gap-1 ${liveConnStatus === 'live'
-                                                ? 'bg-emerald-500/15 text-emerald-500'
-                                                : liveConnStatus === 'error'
-                                                    ? 'bg-rose-500/15 text-rose-500'
-                                                    : 'bg-amber-500/15 text-amber-500'
+                                                    ? 'bg-emerald-500/15 text-emerald-500'
+                                                    : liveConnStatus === 'error'
+                                                        ? 'bg-rose-500/15 text-rose-500'
+                                                        : 'bg-amber-500/15 text-amber-500'
                                                 }`}
                                         >
                                             <span className={`w-1.5 h-1.5 rounded-full ${liveConnStatus === 'live' ? 'bg-emerald-500 animate-pulse' : liveConnStatus === 'error' ? 'bg-rose-500' : 'bg-amber-500'}`} />
@@ -1784,23 +2025,43 @@ export default function SuperAdmin() {
                                     className={`w-full border rounded-xl pl-9 pr-3 py-2 text-xs ${inputCls}`}
                                 />
                             </div>
-                            <button
-                                type="button"
-                                onClick={() =>
-                                    exportCsv(
-                                        `AquaMark_Bookings_${new Date().toISOString().slice(0, 10)}.csv`,
-                                        ['Booking ID', 'Date', 'Farmer', 'Phone', 'Hatchery', 'Qty PL', 'Total INR', 'Paid INR', 'Balance INR', 'AquaMark 2%', 'Mode', 'UTR / Ref', 'Status'],
-                                        filteredBookings.map((b) => [
-                                            b.bookingId, b.date, b.farmerName, b.farmerPhone, b.batch?.realName,
-                                            b.quantity, b.totalSeedCost, b.tokenAdvance, b.balanceAtPacking,
-                                            b.settlement?.platform2Pct || 0, b.paymentMode, b.paymentId, b.settlement?.status
-                                        ])
-                                    )
-                                }
-                                className={`px-3.5 py-2 rounded-xl border text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer ${subBg}`}
-                            >
-                                <Download className="w-3.5 h-3.5 text-teal-500" /> Export CSV
-                            </button>
+                            <div className="flex flex-wrap items-center gap-2">
+                                <div className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs ${subBg}`}>
+                                    <ArrowUpDown className="w-3.5 h-3.5 text-teal-500 shrink-0" />
+                                    <select
+                                        value={bookingSort}
+                                        onChange={(e) => setBookingSort(e.target.value)}
+                                        className="bg-transparent font-bold text-xs outline-none cursor-pointer"
+                                        aria-label="Sort Bookings"
+                                    >
+                                        <option value="newest" className="text-slate-900">Sort: Newest First</option>
+                                        <option value="oldest" className="text-slate-900">Sort: Oldest First</option>
+                                        <option value="amount_desc" className="text-slate-900">Sort: Amount High → Low</option>
+                                        <option value="amount_asc" className="text-slate-900">Sort: Amount Low → High</option>
+                                        <option value="qty_desc" className="text-slate-900">Sort: Qty PL High → Low</option>
+                                        <option value="qty_asc" className="text-slate-900">Sort: Qty PL Low → High</option>
+                                        <option value="farmer_az" className="text-slate-900">Sort: Farmer A–Z</option>
+                                        <option value="hatchery_az" className="text-slate-900">Sort: Hatchery A–Z</option>
+                                    </select>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        exportCsv(
+                                            `AquaMark_Bookings_${new Date().toISOString().slice(0, 10)}.csv`,
+                                            ['Booking ID', 'Date', 'Farmer', 'Phone', 'Hatchery', 'Qty PL', 'Total INR', 'Paid INR', 'Balance INR', 'AquaMark 2%', 'Mode', 'UTR / Ref', 'Status'],
+                                            filteredBookings.map((b) => [
+                                                b.bookingId, b.date, b.farmerName, b.farmerPhone, b.batch?.realName,
+                                                b.quantity, b.totalSeedCost, b.tokenAdvance, b.balanceAtPacking,
+                                                b.settlement?.platform2Pct || 0, b.paymentMode, b.paymentId, b.settlement?.status
+                                            ])
+                                        )
+                                    }
+                                    className={`px-3.5 py-2 rounded-xl border text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer ${subBg}`}
+                                >
+                                    <Download className="w-3.5 h-3.5 text-teal-500" /> Export CSV
+                                </button>
+                            </div>
                         </div>
 
                         <div className="flex flex-wrap items-center gap-1.5">
@@ -1957,6 +2218,22 @@ export default function SuperAdmin() {
                                 />
                             </div>
                             <div className="flex flex-wrap items-center gap-1.5">
+                                <div className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs ${subBg}`}>
+                                    <ArrowUpDown className="w-3.5 h-3.5 text-teal-500 shrink-0" />
+                                    <select
+                                        value={batchSort}
+                                        onChange={(e) => setBatchSort(e.target.value)}
+                                        className="bg-transparent font-bold text-xs outline-none cursor-pointer"
+                                        aria-label="Sort Batches"
+                                    >
+                                        <option value="newest" className="text-slate-900">Sort: Default</option>
+                                        <option value="stock_desc" className="text-slate-900">Sort: Stock High → Low</option>
+                                        <option value="stock_asc" className="text-slate-900">Sort: Stock Low → High</option>
+                                        <option value="price_asc" className="text-slate-900">Sort: Price Low → High</option>
+                                        <option value="price_desc" className="text-slate-900">Sort: Price High → Low</option>
+                                        <option value="name_az" className="text-slate-900">Sort: Hatchery A–Z</option>
+                                    </select>
+                                </div>
                                 {['ALL', 'LIVE', 'PAUSED', 'SOLD'].map((st) => (
                                     <button
                                         key={st}
@@ -2030,26 +2307,43 @@ export default function SuperAdmin() {
                             <h3 className="font-extrabold text-sm sm:text-base flex items-center gap-2">
                                 <Award className="w-5 h-5 text-indigo-500" /> Mediator Commission & Payout Ledger
                             </h3>
-                            <button
-                                type="button"
-                                onClick={() =>
-                                    exportCsv(
-                                        `AquaMark_Mediator_Payouts_${new Date().toISOString().slice(0, 10)}.csv`,
-                                        ['Mediator Name', 'Phone', 'Orders', 'Held 2% INR', 'Cleared 2% INR', 'Extra Margin INR', 'UPI ID', 'Account No', 'IFSC'],
-                                        brokerLedger.map((b) => [b.name, b.phone, b.orders, b.heldComm, b.clearedComm, b.extraMargin, b.bank?.upiId || '', b.bank?.accountNo || '', b.bank?.ifsc || ''])
-                                    )
-                                }
-                                className={`px-3.5 py-2 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer ${subBg}`}
-                            >
-                                <Download className="w-3.5 h-3.5 text-teal-500" /> Export Payouts CSV
-                            </button>
+                            <div className="flex flex-wrap items-center gap-2">
+                                <div className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs ${subBg}`}>
+                                    <ArrowUpDown className="w-3.5 h-3.5 text-teal-500 shrink-0" />
+                                    <select
+                                        value={brokerSort}
+                                        onChange={(e) => setBrokerSort(e.target.value)}
+                                        className="bg-transparent font-bold text-xs outline-none cursor-pointer"
+                                        aria-label="Sort Mediators"
+                                    >
+                                        <option value="orders_desc" className="text-slate-900">Sort: Most Orders</option>
+                                        <option value="cleared_desc" className="text-slate-900">Sort: Cleared Comm High → Low</option>
+                                        <option value="held_desc" className="text-slate-900">Sort: Held Comm High → Low</option>
+                                        <option value="margin_desc" className="text-slate-900">Sort: Extra Margin High → Low</option>
+                                        <option value="name_az" className="text-slate-900">Sort: Name A–Z</option>
+                                    </select>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        exportCsv(
+                                            `AquaMark_Mediator_Payouts_${new Date().toISOString().slice(0, 10)}.csv`,
+                                            ['Mediator Name', 'Phone', 'Orders', 'Held 2% INR', 'Cleared 2% INR', 'Extra Margin INR', 'UPI ID', 'Account No', 'IFSC'],
+                                            brokerLedger.map((b) => [b.name, b.phone, b.orders, b.heldComm, b.clearedComm, b.extraMargin, b.bank?.upiId || '', b.bank?.accountNo || '', b.bank?.ifsc || ''])
+                                        )
+                                    }
+                                    className={`px-3.5 py-2 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer ${subBg}`}
+                                >
+                                    <Download className="w-3.5 h-3.5 text-teal-500" /> Export Payouts CSV
+                                </button>
+                            </div>
                         </div>
 
                         {brokerLedger.length === 0 ? (
                             <p className="text-xs opacity-60 text-center py-8">No mediators registered yet.</p>
                         ) : (
                             <div className="space-y-3">
-                                {brokerLedger.map((br) => (
+                                {sortedBrokerLedger.map((br) => (
                                     <div key={br.phone} className={`border rounded-xl p-4 space-y-2.5 text-xs ${subBg}`}>
                                         <div className="flex flex-wrap items-center justify-between gap-2">
                                             <div>
@@ -2098,19 +2392,37 @@ export default function SuperAdmin() {
                                     className={`w-full border rounded-xl pl-9 pr-3 py-2 text-xs ${inputCls}`}
                                 />
                             </div>
-                            <button
-                                type="button"
-                                onClick={() =>
-                                    exportCsv(
-                                        `AquaMark_Users_${new Date().toISOString().slice(0, 10)}.csv`,
-                                        ['Name', 'Phone', 'Role', 'Security', 'Last Login'],
-                                        filteredUsers.map((u) => [u.name, String(u.phone || '').replace(/^(buyer|seller|mediator)_/, ''), u.role, String(u.password || '').startsWith('pbkdf2_v1$') ? 'PBKDF2 Hashed' : 'Legacy', u.last_login || ''])
-                                    )
-                                }
-                                className={`px-3.5 py-2 rounded-xl border text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer ${subBg}`}
-                            >
-                                <Download className="w-3.5 h-3.5 text-teal-500" /> Export Users CSV
-                            </button>
+                            <div className="flex flex-wrap items-center gap-2">
+                                <div className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs ${subBg}`}>
+                                    <ArrowUpDown className="w-3.5 h-3.5 text-teal-500 shrink-0" />
+                                    <select
+                                        value={userSort}
+                                        onChange={(e) => setUserSort(e.target.value)}
+                                        className="bg-transparent font-bold text-xs outline-none cursor-pointer"
+                                        aria-label="Sort Users"
+                                    >
+                                        <option value="latest_login" className="text-slate-900">Sort: Latest Login</option>
+                                        <option value="oldest_login" className="text-slate-900">Sort: Oldest Login</option>
+                                        <option value="name_az" className="text-slate-900">Sort: Name A–Z</option>
+                                        <option value="name_za" className="text-slate-900">Sort: Name Z–A</option>
+                                        <option value="role_az" className="text-slate-900">Sort: Role A–Z</option>
+                                        <option value="phone_az" className="text-slate-900">Sort: Mobile No.</option>
+                                    </select>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        exportCsv(
+                                            `AquaMark_Users_${new Date().toISOString().slice(0, 10)}.csv`,
+                                            ['Name', 'Phone', 'Role', 'Security', 'Last Login'],
+                                            filteredUsers.map((u) => [u.name, String(u.phone || '').replace(/^(buyer|seller|mediator)_/, ''), u.role, String(u.password || '').startsWith('pbkdf2_v1$') ? 'PBKDF2 Hashed' : 'Legacy', u.last_login || ''])
+                                        )
+                                    }
+                                    className={`px-3.5 py-2 rounded-xl border text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer ${subBg}`}
+                                >
+                                    <Download className="w-3.5 h-3.5 text-teal-500" /> Export Users CSV
+                                </button>
+                            </div>
                         </div>
 
                         <div className="flex flex-wrap items-center gap-1.5">
@@ -2441,10 +2753,10 @@ export default function SuperAdmin() {
                                 {kvStore.admin_broadcast?.active ? (
                                     <div className="space-y-3">
                                         <div className={`rounded-xl p-3.5 border text-xs space-y-1 ${kvStore.admin_broadcast.priority === 'urgent'
-                                            ? 'bg-rose-500/10 border-rose-500/40'
-                                            : kvStore.admin_broadcast.priority === 'warning'
-                                                ? 'bg-amber-500/10 border-amber-500/40'
-                                                : 'bg-teal-500/10 border-teal-500/40'
+                                                ? 'bg-rose-500/10 border-rose-500/40'
+                                                : kvStore.admin_broadcast.priority === 'warning'
+                                                    ? 'bg-amber-500/10 border-amber-500/40'
+                                                    : 'bg-teal-500/10 border-teal-500/40'
                                             }`}>
                                             <div className="flex items-center justify-between gap-2">
                                                 <span className="font-extrabold">{kvStore.admin_broadcast.title}</span>
@@ -2662,7 +2974,7 @@ export default function SuperAdmin() {
                     const escalatedTickets = allTickets.filter((t) => t.status !== 'RESOLVED' && (Date.now() - Number(t.createdAt || 0)) >= ESC_MS);
                     const openTickets = allTickets.filter((t) => t.status !== 'RESOLVED');
                     const resolvedTickets = allTickets.filter((t) => t.status === 'RESOLVED');
-                    const visibleTickets =
+                    const rawVisibleTickets =
                         supportFilter === 'ESCALATED'
                             ? escalatedTickets
                             : supportFilter === 'OPEN'
@@ -2670,6 +2982,16 @@ export default function SuperAdmin() {
                                 : supportFilter === 'RESOLVED'
                                     ? resolvedTickets
                                     : allTickets;
+                    const visibleTickets = [...rawVisibleTickets].sort((a, b) => {
+                        if (supportSort === 'oldest') return Number(a.createdAt || 0) - Number(b.createdAt || 0);
+                        if (supportSort === 'open_first') {
+                            const aRes = a.status === 'RESOLVED' ? 1 : 0;
+                            const bRes = b.status === 'RESOLVED' ? 1 : 0;
+                            if (aRes !== bRes) return aRes - bRes;
+                            return Number(a.createdAt || 0) - Number(b.createdAt || 0);
+                        }
+                        return Number(b.createdAt || 0) - Number(a.createdAt || 0);
+                    });
                     const kycModeOn = Boolean(kvStore.support_config?.publicPhoneKycMode);
 
                     return (
@@ -2688,8 +3010,8 @@ export default function SuperAdmin() {
                                     disabled={updatingSupport}
                                     onClick={handleTogglePublicPhoneKycMode}
                                     className={`px-3.5 py-2 rounded-xl text-xs font-bold border cursor-pointer inline-flex items-center gap-1.5 ${kycModeOn
-                                        ? 'bg-amber-500/15 border-amber-500/40 text-amber-600'
-                                        : 'bg-emerald-500/15 border-emerald-500/40 text-emerald-600'
+                                            ? 'bg-amber-500/15 border-amber-500/40 text-amber-600'
+                                            : 'bg-emerald-500/15 border-emerald-500/40 text-emerald-600'
                                         }`}
                                 >
                                     {kycModeOn ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
@@ -2697,23 +3019,38 @@ export default function SuperAdmin() {
                                 </button>
                             </div>
 
-                            <div className="flex flex-wrap gap-2">
-                                {[
-                                    { id: 'ALL', label: `All (${allTickets.length})` },
-                                    { id: 'ESCALATED', label: `Escalated >3d (${escalatedTickets.length})` },
-                                    { id: 'OPEN', label: `Open (${openTickets.length})` },
-                                    { id: 'RESOLVED', label: `Resolved (${resolvedTickets.length})` },
-                                ].map((f) => (
-                                    <button
-                                        key={f.id}
-                                        type="button"
-                                        onClick={() => setSupportFilter(f.id)}
-                                        className={`px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer ${supportFilter === f.id ? 'bg-teal-600 text-white border-teal-600' : `${cardBg} opacity-80 hover:opacity-100`
-                                            }`}
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex flex-wrap gap-2">
+                                    {[
+                                        { id: 'ALL', label: `All (${allTickets.length})` },
+                                        { id: 'ESCALATED', label: `Escalated >3d (${escalatedTickets.length})` },
+                                        { id: 'OPEN', label: `Open (${openTickets.length})` },
+                                        { id: 'RESOLVED', label: `Resolved (${resolvedTickets.length})` },
+                                    ].map((f) => (
+                                        <button
+                                            key={f.id}
+                                            type="button"
+                                            onClick={() => setSupportFilter(f.id)}
+                                            className={`px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer ${supportFilter === f.id ? 'bg-teal-600 text-white border-teal-600' : `${cardBg} opacity-80 hover:opacity-100`
+                                                }`}
+                                        >
+                                            {f.label}
+                                        </button>
+                                    ))}
+                                </div>
+                                <div className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs ${subBg}`}>
+                                    <ArrowUpDown className="w-3.5 h-3.5 text-teal-500 shrink-0" />
+                                    <select
+                                        value={supportSort}
+                                        onChange={(e) => setSupportSort(e.target.value)}
+                                        className="bg-transparent font-bold text-xs outline-none cursor-pointer"
+                                        aria-label="Sort Support Tickets"
                                     >
-                                        {f.label}
-                                    </button>
-                                ))}
+                                        <option value="newest" className="text-slate-900">Sort: Newest First</option>
+                                        <option value="oldest" className="text-slate-900">Sort: Oldest First</option>
+                                        <option value="open_first" className="text-slate-900">Sort: Open / Escalated First</option>
+                                    </select>
+                                </div>
                             </div>
 
                             {visibleTickets.length === 0 ? (
@@ -2735,10 +3072,10 @@ export default function SuperAdmin() {
                                                             <span className="text-xs font-bold">{tk.category}</span>
                                                             <span
                                                                 className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${isResolved
-                                                                    ? 'bg-emerald-500/15 text-emerald-500'
-                                                                    : isEscalated
-                                                                        ? 'bg-rose-500/15 text-rose-500'
-                                                                        : 'bg-amber-500/15 text-amber-500'
+                                                                        ? 'bg-emerald-500/15 text-emerald-500'
+                                                                        : isEscalated
+                                                                            ? 'bg-rose-500/15 text-rose-500'
+                                                                            : 'bg-amber-500/15 text-amber-500'
                                                                     }`}
                                                             >
                                                                 {isResolved ? 'RESOLVED' : isEscalated ? `ESCALATED (${Math.floor(ageHrs / 24)}d)` : `OPEN (${ageHrs}h ago)`}

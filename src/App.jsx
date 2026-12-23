@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
-  ShieldCheck, Lock, Unlock, Calculator, CheckCircle2, MapPin, FileText, Wallet, Users, Send, Printer, Camera, Globe, LogOut, Smartphone, UserCheck, Landmark, Clock, CheckSquare, ShoppingBag, Building2, Star, Search, AlertTriangle, Package, Edit3, Check, ChevronRight, Layers, Trash2, ArrowUpDown, Scale, FileCheck2, Upload, PlusCircle, Heart, Truck, TrendingUp, Eye, EyeOff, CreditCard, QrCode, MessageSquare, BarChart3, Calendar, Droplets, Receipt, Moon, Sun, X,
+  ShieldCheck, Lock, Unlock, Calculator, CheckCircle2, MapPin, FileText, Wallet, Users, Send, Printer, Camera, Globe, LogOut, Smartphone, UserCheck, Landmark, Clock, CheckSquare, ShoppingBag, Building2, Star, Search, AlertTriangle, Package, Edit3, Check, ChevronRight, Layers, Trash2, ArrowUpDown, Scale, FileCheck2, Upload, PlusCircle, Heart, Truck, TrendingUp, Eye, EyeOff, CreditCard, QrCode, MessageSquare, BarChart3, Calendar, Droplets, Receipt, Monitor, Moon, Sun, X,
   XCircle, ClipboardList, Gauge, Video, ExternalLink, FolderOpen, Maximize2, RefreshCw, Share2, PauseCircle, PlayCircle, Sparkles, ShieldAlert, KeyRound, Activity, Navigation, Thermometer, Bell, Phone, ScanLine, ShoppingCart, Download, Volume2, VolumeX, Zap, RotateCcw, Target, Timer, PhoneCall, Megaphone, CloudSun, Sliders, ArrowUp, WifiOff, StickyNote, Plus, Minus, Copy, Mail
 } from 'lucide-react';
 import { supabase } from './supabaseClient';
@@ -1119,7 +1119,25 @@ function detectVisitorDeviceInfo() {
 
 function AquaMarkApp() {
   const [lang, setLang] = useState(() => safeLoadStorage('aqm_v11_lang', 'en'));
-  const [darkMode, setDarkMode] = useState(() => safeLoadStorage('aqm_v11_dark', false));
+  // 3-Mode Theme Switcher: 'light' | 'dark' | 'system'
+  const [themeMode, setThemeMode] = useState(() => {
+    try {
+      const saved = localStorage.getItem('aquamark_theme_mode');
+      if (saved === 'light' || saved === 'dark' || saved === 'system') return saved;
+      const legacy = safeLoadStorage('aqm_v11_dark', null);
+      if (legacy === true) return 'dark';
+      if (legacy === false) return 'light';
+    } catch { /* ignore */ }
+    return 'system';
+  });
+  const [systemDark, setSystemDark] = useState(() =>
+    typeof window !== 'undefined' && window.matchMedia
+      ? window.matchMedia('(prefers-color-scheme: dark)').matches
+      : false
+  );
+  const [showThemeMenu, setShowThemeMenu] = useState(false);
+  const themeMenuRef = useRef(null);
+  const darkMode = themeMode === 'dark' || (themeMode === 'system' && systemDark);
   const t = DICT[lang] || DICT.en;
   const L = (enText, teText) => (lang === 'te' ? teText : enText);
   const [razorpayModal, setRazorpayModal] = useState(null);
@@ -1364,7 +1382,32 @@ function AquaMarkApp() {
   }, []);
 
   useEffect(() => { try { localStorage.setItem('aqm_v11_lang', JSON.stringify(lang)); } catch { } }, [lang]);
-  useEffect(() => { try { localStorage.setItem('aqm_v11_dark', JSON.stringify(darkMode)); } catch { } }, [darkMode]);
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = (e) => setSystemDark(e.matches);
+    setSystemDark(mq.matches);
+    mq.addEventListener?.('change', onChange);
+    return () => mq.removeEventListener?.('change', onChange);
+  }, []);
+  useEffect(() => {
+    try {
+      localStorage.setItem('aquamark_theme_mode', themeMode);
+      localStorage.setItem('aqm_v11_dark', JSON.stringify(darkMode));
+    } catch { /* ignore */ }
+  }, [themeMode, darkMode]);
+  useEffect(() => {
+    if (!showThemeMenu) return;
+    const onDocClick = (e) => {
+      if (themeMenuRef.current && !themeMenuRef.current.contains(e.target)) setShowThemeMenu(false);
+    };
+    document.addEventListener('mousedown', onDocClick);
+    document.addEventListener('touchstart', onDocClick);
+    return () => {
+      document.removeEventListener('mousedown', onDocClick);
+      document.removeEventListener('touchstart', onDocClick);
+    };
+  }, [showThemeMenu]);
   useEffect(() => {
     try {
       if (currentUser) localStorage.setItem('aqm_v11_user', JSON.stringify(currentUser));
@@ -2079,7 +2122,8 @@ function AquaMarkApp() {
   });
 
   const [activeInvoice, setActiveInvoice] = useState(null);
-  const [toast, setToast] = useState(null);
+  const [toast, setToast] = useState(null); // { msg, type: 'success' | 'error' }
+  const toastTimerRef = useRef(null);
 
   const [calcInputs, setCalcInputs] = useState({
     ponds: 2, acresPerPond: 2.5, density: 40, survival: 85,
@@ -2233,18 +2277,35 @@ function AquaMarkApp() {
       }
       lastBackPressRef.current = now;
       try { window.history.pushState({ aqmGuard: true }, '', window.location.href); } catch { /* ignore */ }
-      setToast(lang === 'te' ? 'బయటకు వెళ్ళడానికి మళ్ళీ Back నొక్కండి' : 'Press Back again to exit app');
-      setTimeout(() => setToast(prev => (prev === 'Press Back again to exit app' || prev === 'బయటకు వెళ్ళడానికి మళ్ళీ Back నొక్కండి' ? '' : prev)), 2200);
+      const exitMsg = lang === 'te' ? 'బయటకు వెళ్ళడానికి మళ్ళీ Back నొక్కండి' : 'Press Back again to exit app';
+      setToast({ msg: exitMsg, type: 'info' });
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = setTimeout(() => setToast(prev => (prev?.msg === exitMsg ? null : prev)), 2200);
     };
 
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
   }, [lang]);
 
-  const showToast = (msg) => {
-    setToast(msg);
-    setTimeout(() => setToast(null), 4000);
+  const showToast = (msg, explicitType) => {
+    if (!msg) return;
+    const text = String(msg);
+    const isErr = explicitType === 'error' || (!explicitType && /(wrong|invalid|error|fail|cancel|not registered|incorrect|minimum|unavailable|please enter|please verify|already registered|not found|not supported|unable|denied|expired|తప్పు|రద్దు|విఫల|దయచేసి|సరిపోల|కనీస|లేవు|లేదు|దొరకలేదు)/i.test(text));
+    setToast({ msg: text, type: isErr ? 'error' : 'success' });
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToast(null), isErr ? 5200 : 4000);
   };
+
+  // Auto-surface inline modal/payment/password errors in the prominent floating popup
+  useEffect(() => {
+    if (modalError) showToast(modalError, 'error');
+  }, [modalError]);
+  useEffect(() => {
+    if (payRemainingError) showToast(payRemainingError, 'error');
+  }, [payRemainingError]);
+  useEffect(() => {
+    if (pwdChangeForm?.error) showToast(pwdChangeForm.error, 'error');
+  }, [pwdChangeForm?.error]);
 
   const computeSeedCount = (amountStr, unit) => {
     const num = Math.max(1, Math.min(100, Number(amountStr) || 1));
@@ -5516,15 +5577,91 @@ function AquaMarkApp() {
   };
 
 
+  const renderFloatingToast = () => {
+    if (!toast || !toast.msg) return null;
+    const isErr = toast.type === 'error';
+    const isInfo = toast.type === 'info';
+    return (
+      <div
+        role="alert"
+        className={`fixed bottom-5 left-1/2 -translate-x-1/2 sm:left-auto sm:translate-x-0 sm:right-6 sm:bottom-6 z-[10000] w-[calc(100vw-2rem)] max-w-sm sm:w-auto sm:min-w-[300px] sm:max-w-md px-4 py-3.5 rounded-2xl shadow-2xl border-2 flex items-start gap-3 transition-all ${isErr
+          ? 'bg-rose-950/95 text-rose-50 border-rose-500 ring-4 ring-rose-500/25'
+          : isInfo
+            ? 'bg-slate-900/95 text-slate-100 border-teal-500 ring-4 ring-teal-500/20'
+            : 'bg-slate-900/95 text-white border-emerald-500 ring-4 ring-emerald-500/20'
+          }`}
+      >
+        <div className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${isErr ? 'bg-rose-500/25 text-rose-300' : isInfo ? 'bg-teal-500/25 text-teal-300' : 'bg-emerald-500/20 text-emerald-300'
+          }`}>
+          {isErr ? <AlertTriangle className="w-4 h-4" /> : <CheckCircle2 className="w-4 h-4" />}
+        </div>
+        <div className="flex-1 min-w-0">
+          <p className={`text-[10px] font-black uppercase tracking-wider ${isErr ? 'text-rose-300' : isInfo ? 'text-teal-300' : 'text-emerald-300'
+            }`}>
+            {isErr ? L('Attention Required', 'ముఖ్య గమనిక') : isInfo ? L('Notice', 'సూచన') : L('Success', 'విజయవంతం')}
+          </p>
+          <p className="text-xs font-bold leading-snug break-words">{toast.msg}</p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setToast(null)}
+          className="p-1 rounded-lg opacity-70 hover:opacity-100 hover:bg-white/10 cursor-pointer shrink-0"
+          aria-label="Dismiss"
+        >
+          <X className="w-3.5 h-3.5" />
+        </button>
+      </div>
+    );
+  };
+
+  const renderThemePicker = (compact = false) => (
+    <div ref={themeMenuRef} className="relative shrink-0">
+      <button
+        type="button"
+        onClick={() => setShowThemeMenu(prev => !prev)}
+        className={`${compact ? 'p-1.5 sm:p-2' : 'p-2'} rounded-xl border cursor-pointer shrink-0 inline-flex items-center justify-center ${subCardBg}`}
+        title={themeMode === 'system' ? L('Theme: System Default', 'థీమ్: సిస్టమ్ డిఫాల్ట్') : themeMode === 'dark' ? L('Theme: Dark', 'థీమ్: డార్క్') : L('Theme: Light', 'థీమ్: లైట్')}
+        aria-label="Theme switcher"
+      >
+        {themeMode === 'light' ? (
+          <Sun className={`${compact ? 'w-3.5 h-3.5 sm:w-4 sm:h-4' : 'w-4 h-4'} text-amber-500`} />
+        ) : themeMode === 'dark' ? (
+          <Moon className={`${compact ? 'w-3.5 h-3.5 sm:w-4 sm:h-4' : 'w-4 h-4'} text-indigo-400`} />
+        ) : (
+          <Monitor className={`${compact ? 'w-3.5 h-3.5 sm:w-4 sm:h-4' : 'w-4 h-4'} text-teal-500`} />
+        )}
+      </button>
+      {showThemeMenu && (
+        <div className={`absolute right-0 mt-2 w-44 rounded-2xl border shadow-2xl p-1.5 z-[80] space-y-0.5 ${cardBg}`}>
+          {[
+            { id: 'light', label: L('Light', 'లైట్'), Icon: Sun, cls: 'text-amber-500' },
+            { id: 'dark', label: L('Dark', 'డార్క్'), Icon: Moon, cls: 'text-indigo-400' },
+            { id: 'system', label: L('System Default', 'సిస్టమ్ డిఫాల్ట్'), Icon: Monitor, cls: 'text-teal-500' },
+          ].map(({ id, label, Icon, cls }) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => { setThemeMode(id); setShowThemeMenu(false); }}
+              className={`w-full px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-between gap-2 cursor-pointer transition ${themeMode === id ? 'bg-teal-500/15 text-teal-500' : 'hover:bg-slate-500/10'
+                }`}
+            >
+              <span className="inline-flex items-center gap-2">
+                <Icon className={`w-3.5 h-3.5 ${cls}`} />
+                {label}
+              </span>
+              {themeMode === id && <Check className="w-3.5 h-3.5 text-teal-500" />}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+
   if (!currentUser) {
     const activeRoleMeta = t.roles[loginRole] || t.roles.buyer;
     return (
       <div className={`min-h-screen flex flex-col justify-between font-sans select-none transition-colors overflow-x-hidden ${pageBg}`}>
-        {toast && (
-          <div className="fixed top-5 right-5 z-[10000] bg-slate-900 text-white px-5 py-3 rounded-xl shadow-2xl border border-emerald-500/40 flex items-center gap-2.5 text-xs font-semibold max-w-[calc(100vw-2rem)]">
-            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" /> {toast}
-          </div>
-        )}
+        {renderFloatingToast()}
 
         <header className={`border-b px-3.5 sm:px-6 py-3 sm:py-4 flex items-center justify-between gap-2.5 ${cardBg}`}>
           <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
@@ -5537,14 +5674,7 @@ function AquaMarkApp() {
             </div>
           </div>
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => setDarkMode(!darkMode)}
-              className={`p-2 rounded-xl border cursor-pointer shrink-0 ${subCardBg}`}
-              title="Toggle Dark Mode"
-            >
-              {darkMode ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-slate-700" />}
-            </button>
+            {renderThemePicker(false)}
             <button
               type="button"
               onClick={() => setLang(lang === 'te' ? 'en' : 'te')}
@@ -6017,12 +6147,7 @@ function AquaMarkApp() {
         </div>
       )}
 
-      {toast && (
-        <div className="fixed bottom-20 right-4 sm:right-5 z-[10000] bg-slate-900 text-white px-4 py-3 rounded-xl shadow-2xl border border-emerald-500/40 flex items-center gap-2.5 max-w-[calc(100vw-2rem)] sm:max-w-md">
-          <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
-          <span className="text-xs font-semibold leading-relaxed">{toast}</span>
-        </div>
-      )}
+      {renderFloatingToast()}
 
       {/* TOP NAVBAR */}
       <header className={`border-b sticky top-0 z-40 ${cardBg}`}>
@@ -6105,14 +6230,7 @@ function AquaMarkApp() {
               );
             })()}
 
-            <button
-              type="button"
-              onClick={() => setDarkMode(!darkMode)}
-              className={`p-1.5 sm:p-2 rounded-xl border cursor-pointer shrink-0 ${subCardBg}`}
-              title="Toggle Dark Mode"
-            >
-              {darkMode ? <Sun className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-400" /> : <Moon className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-slate-700" />}
-            </button>
+            {renderThemePicker(true)}
             <button
               type="button"
               onClick={() => setLang(lang === 'te' ? 'en' : 'te')}
