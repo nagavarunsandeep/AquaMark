@@ -2751,11 +2751,24 @@ function AquaMarkApp() {
       return;
     }
 
-    const updatePayload = { last_login: new Date().toISOString() };
+    const loginNowIso = new Date().toISOString();
+    // For legacy accounts without a recorded signup timestamp, freeze their previous last_login once into user_signups so Account Created never shifts on future logins
+    try {
+      const { data: freshSignups } = await supabase.from('app_kv_store').select('value').eq('key', 'user_signups').maybeSingle();
+      const prevSignups = (freshSignups?.value && typeof freshSignups.value === 'object') ? freshSignups.value : {};
+      if (!prevSignups[roleKey]) {
+        const frozenCreatedIso = found.created_at || found.last_login || loginNowIso;
+        await saveKvToSupabase('user_signups', { ...prevSignups, [roleKey]: frozenCreatedIso });
+      }
+    } catch { /* non-blocking */ }
+
+    const updatePayload = { last_login: loginNowIso };
     if (found.password && !String(found.password).startsWith('pbkdf2_v1$')) {
       const upgradedHash = await hashPasswordPbkdf2(loginPassword.trim());
       updatePayload.password = upgradedHash;
-      setRegisteredUsers(prev => ({ ...prev, [roleKey]: { ...found, password: upgradedHash } }));
+      setRegisteredUsers(prev => ({ ...prev, [roleKey]: { ...found, password: upgradedHash, last_login: loginNowIso } }));
+    } else {
+      setRegisteredUsers(prev => ({ ...prev, [roleKey]: { ...found, last_login: loginNowIso } }));
     }
     await supabase.from('app_users').update(updatePayload).eq('phone', roleKey);
 
@@ -3124,7 +3137,7 @@ function AquaMarkApp() {
       name: updatedRecord.name,
       role: currentUser.role,
       password: updatedRecord.password,
-      last_login: new Date().toISOString()
+      last_login: updatedRecord.last_login || new Date().toISOString()
     });
 
     if (emailChanged && finalEmail) {
@@ -5546,10 +5559,10 @@ function AquaMarkApp() {
                                   <div className="flex items-center gap-1.5">
                                     <span
                                       className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${isResolved
-                                        ? 'bg-emerald-500/15 text-emerald-600'
-                                        : phoneUnlocked
-                                          ? 'bg-rose-500/15 text-rose-600'
-                                          : 'bg-amber-500/15 text-amber-600'
+                                          ? 'bg-emerald-500/15 text-emerald-600'
+                                          : phoneUnlocked
+                                            ? 'bg-rose-500/15 text-rose-600'
+                                            : 'bg-amber-500/15 text-amber-600'
                                         }`}
                                     >
                                       {isResolved ? 'RESOLVED' : phoneUnlocked ? 'ESCALATED • PHONE UNLOCKED' : 'OPEN • EMAIL SUPPORT'}
@@ -5661,10 +5674,10 @@ function AquaMarkApp() {
       <div
         role="alert"
         className={`fixed bottom-5 left-1/2 -translate-x-1/2 sm:left-auto sm:translate-x-0 sm:right-6 sm:bottom-6 z-[10000] w-[calc(100vw-2rem)] max-w-sm sm:w-auto sm:min-w-[300px] sm:max-w-md px-4 py-3.5 rounded-2xl shadow-2xl border-2 flex items-start gap-3 transition-all ${isErr
-          ? 'bg-rose-950/95 text-rose-50 border-rose-500 ring-4 ring-rose-500/25'
-          : isInfo
-            ? 'bg-slate-900/95 text-slate-100 border-teal-500 ring-4 ring-teal-500/20'
-            : 'bg-slate-900/95 text-white border-emerald-500 ring-4 ring-emerald-500/20'
+            ? 'bg-rose-950/95 text-rose-50 border-rose-500 ring-4 ring-rose-500/25'
+            : isInfo
+              ? 'bg-slate-900/95 text-slate-100 border-teal-500 ring-4 ring-teal-500/20'
+              : 'bg-slate-900/95 text-white border-emerald-500 ring-4 ring-emerald-500/20'
           }`}
       >
         <div className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${isErr ? 'bg-rose-500/25 text-rose-300' : isInfo ? 'bg-teal-500/25 text-teal-300' : 'bg-emerald-500/20 text-emerald-300'
@@ -7103,8 +7116,8 @@ function AquaMarkApp() {
                             type="button"
                             onClick={() => setBookingStatusFilter(tab.id)}
                             className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition cursor-pointer ${bookingStatusFilter === tab.id
-                              ? 'bg-teal-600 text-white border-teal-600'
-                              : `${subCardBg} opacity-80 hover:opacity-100`
+                                ? 'bg-teal-600 text-white border-teal-600'
+                                : `${subCardBg} opacity-80 hover:opacity-100`
                               }`}
                           >
                             {tab.label} ({tab.count})
@@ -8499,8 +8512,8 @@ Please advise immediate treatment protocol.`;
                                   type="button"
                                   onClick={() => setSellerBatchFilter(st.id)}
                                   className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition cursor-pointer ${sellerBatchFilter === st.id
-                                    ? 'bg-teal-600 text-white border-teal-600'
-                                    : `${subCardBg} opacity-80 hover:opacity-100`
+                                      ? 'bg-teal-600 text-white border-teal-600'
+                                      : `${subCardBg} opacity-80 hover:opacity-100`
                                     }`}
                                 >
                                   {st.label} ({st.cnt})
@@ -8551,10 +8564,10 @@ Please advise immediate treatment protocol.`;
                                             type="button"
                                             onClick={() => togglePauseBatch(b.id)}
                                             className={`border text-xs font-bold px-3 py-2 sm:py-1.5 rounded-xl sm:rounded-lg inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${b.paused && b.pausedByAdmin
-                                              ? 'bg-rose-500/15 border-rose-500/40 text-rose-500'
-                                              : b.paused
-                                                ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-500'
-                                                : 'bg-amber-500/15 border-amber-500/30 text-amber-500'
+                                                ? 'bg-rose-500/15 border-rose-500/40 text-rose-500'
+                                                : b.paused
+                                                  ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-500'
+                                                  : 'bg-amber-500/15 border-amber-500/30 text-amber-500'
                                               }`}
                                           >
                                             {b.paused && b.pausedByAdmin ? (
@@ -10758,8 +10771,8 @@ Please advise immediate treatment protocol.`;
                     type="button"
                     onClick={() => setVideoReqFilter(tab.id)}
                     className={`px-3 py-1 rounded-full text-[11px] font-bold border transition cursor-pointer ${videoReqFilter === tab.id
-                      ? 'bg-teal-600 text-white border-teal-600'
-                      : `${subCardBg} opacity-80 hover:opacity-100`
+                        ? 'bg-teal-600 text-white border-teal-600'
+                        : `${subCardBg} opacity-80 hover:opacity-100`
                       }`}
                   >
                     {tab.label} ({tab.cnt})
@@ -10809,8 +10822,8 @@ Please advise immediate treatment protocol.`;
                             type="button"
                             onClick={() => handleToggleVideoRequestStatus(req.id)}
                             className={`flex-1 sm:flex-none justify-center font-bold text-[11px] sm:text-xs px-3 py-2 rounded-xl border inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${isDone
-                              ? 'border-amber-500/40 bg-amber-500/10 text-amber-500 hover:bg-amber-500/20'
-                              : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-500 hover:bg-emerald-500/20'
+                                ? 'border-amber-500/40 bg-amber-500/10 text-amber-500 hover:bg-amber-500/20'
+                                : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-500 hover:bg-emerald-500/20'
                               }`}
                           >
                             <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
@@ -11024,8 +11037,8 @@ Please advise immediate treatment protocol.`;
                     }
                   }}
                   className={`flex-1 sm:flex-initial text-xs font-extrabold px-4 py-2.5 rounded-xl inline-flex items-center justify-center gap-1.5 transition ${canConfirmCancel
-                    ? 'bg-rose-600 hover:bg-rose-700 text-white cursor-pointer'
-                    : 'bg-rose-500/20 text-rose-400/70 border border-rose-500/20 cursor-not-allowed'
+                      ? 'bg-rose-600 hover:bg-rose-700 text-white cursor-pointer'
+                      : 'bg-rose-500/20 text-rose-400/70 border border-rose-500/20 cursor-not-allowed'
                     }`}
                 >
                   <XCircle className="w-3.5 h-3.5" />

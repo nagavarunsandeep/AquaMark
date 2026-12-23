@@ -123,6 +123,10 @@ export default function SuperAdmin() {
     const [adminCancelReason, setAdminCancelReason] = useState('');
     const [adminCancelLoading, setAdminCancelLoading] = useState(false);
     const [adminCancelError, setAdminCancelError] = useState('');
+    const [statementFilter, setStatementFilter] = useState('ALL'); // ALL | CREDIT | REFUND
+    const [statementSearch, setStatementSearch] = useState('');
+    const [selectedHatcheryStatement, setSelectedHatcheryStatement] = useState(null); // { phone, name, zone }
+    const [showBatchTxList, setShowBatchTxList] = useState(false);
 
     // Broadcast form
     const [broadcastMode, setBroadcastMode] = useState('role'); // 'role' | 'single'
@@ -493,6 +497,30 @@ export default function SuperAdmin() {
             if (kvRes.data) {
                 const map = {};
                 kvRes.data.forEach((item) => { map[item.key] = item.value; });
+
+                // One-time auto-freeze for legacy accounts missing from user_signups:
+                // Lock their current last_login (or created_at) permanently as Account Created so future logins only update Last Login
+                if (Array.isArray(uRes.data) && uRes.data.length > 0) {
+                    const prevSignups = (map.user_signups && typeof map.user_signups === 'object') ? { ...map.user_signups } : {};
+                    let backfillCount = 0;
+                    uRes.data.forEach((r) => {
+                        const rk = r.phone;
+                        if (!rk || prevSignups[rk]) return;
+                        const fallbackTs = r.created_at || r.last_login || r.data?.created_at || r.data?.last_login;
+                        if (fallbackTs) {
+                            prevSignups[rk] = fallbackTs;
+                            backfillCount += 1;
+                        }
+                    });
+                    if (backfillCount > 0) {
+                        map.user_signups = prevSignups;
+                        supabase.from('app_kv_store').upsert({
+                            key: 'user_signups',
+                            value: prevSignups,
+                            updated_at: new Date().toISOString(),
+                        }).then(() => { }).catch(() => { });
+                    }
+                }
                 setKvStore(map);
             }
             setLastSyncedAt(new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
@@ -611,6 +639,7 @@ export default function SuperAdmin() {
     useEffect(() => {
         setShowDirectBannerBox(false);
         setBookingBannerTarget('buyer');
+        setShowBatchTxList(false);
     }, [selectedUser, selectedBooking, selectedBatch]);
 
     // KPI Metrics
@@ -751,6 +780,111 @@ export default function SuperAdmin() {
         const topHatcheries = Object.values(hatcheryMap).sort((a, b) => b.gmv - a.gmv);
         return { zones, maxZoneGmv, topHatcheries };
     }, [dateFilteredBookings, hatcheryProfilesMap]);
+
+    // Detailed Bank-Style Ledger Statement for AquaMark Share (Incoming Credits + Outgoing Refunds)
+    const statementData = useMemo(() => {
+        const entries = [];
+        let totalGrossShare = 0;
+        let totalCollectedInr = 0;
+        let totalRefundedInr = 0;
+        let creditCount = 0;
+        let refundCount = 0;
+
+        dateFilteredBookings.forEach((bk) => {
+            const status = bk.settlement?.status || '';
+            const isRefunded = status === 'CANCELLED_REFUNDED' || Boolean(bk.refundDetails);
+            const isCancelled = bk.packingStatus === 'CANCELLED' || status === 'CANCELLED_NON_REFUNDABLE' || isRefunded;
+            const share2Pct = Number(bk.settlement?.platform2Pct) || Math.round((Number(bk.totalSeedCost) || 0) * 0.02);
+            const paidInr = Number(bk.tokenAdvance) || 0;
+            const totalInr = Number(bk.totalSeedCost) || 0;
+            const hatcheryName = bk.batch?.realName || hatcheryProfilesMap[bk.hatcheryOwnerPhone]?.realName || 'Hatchery';
+            const tsMs = bk.createdAtDb ? new Date(bk.createdAtDb).getTime() : 0;
+            const displayTime = bk.date ? `${bk.date}${bk.time ? ` • ${bk.time}` : ''}` : (bk.createdAtDb ? new Date(bk.createdAtDb).toLocaleString('en-IN') : '-');
+
+            if (!isCancelled) {
+                totalGrossShare += share2Pct;
+            }
+            if (paidInr > 0) {
+                totalCollectedInr += paidInr;
+            }
+            creditCount += 1;
+            entries.push({
+                id: `CR-${bk.bookingId}`,
+                type: 'CREDIT',
+                bookingId: bk.bookingId,
+                dateTime: displayTime,
+                sortMs: tsMs,
+                farmerName: bk.farmerName || 'Farmer',
+                farmerPhone: bk.farmerPhone || '',
+                hatcheryName,
+                hatcheryPhone: bk.hatcheryOwnerPhone || '',
+                quantity: Number(bk.quantity) || 0,
+                totalInr,
+                paidInr,
+                share2Pct: isCancelled ? 0 : share2Pct,
+                refId: bk.paymentId || '-',
+                balanceRef: bk.balancePaymentRef || '',
+                paymentMode: bk.paymentMode || 'Razorpay',
+                status: isRefunded ? 'REFUNDED' : (isCancelled ? 'CANCELLED (NO REFUND)' : (status || 'ADVANCE_PAID')),
+                reason: bk.cancelReason || '',
+                booking: bk,
+            });
+
+            if (isRefunded) {
+                const refAmt = Number(bk.refundDetails?.totalRefundedInr) || paidInr;
+                const refIds = Array.isArray(bk.refundDetails?.refunds)
+                    ? bk.refundDetails.refunds.map((r) => r.refundId).filter(Boolean).join(', ')
+                    : '';
+                const refWhen = bk.refundDetails?.refundedAt || bk.cancelledByAdminAt || displayTime;
+                totalRefundedInr += refAmt;
+                refundCount += 1;
+                entries.push({
+                    id: `RF-${bk.bookingId}`,
+                    type: 'REFUND',
+                    bookingId: bk.bookingId,
+                    dateTime: refWhen,
+                    sortMs: tsMs + 1,
+                    farmerName: bk.farmerName || 'Farmer',
+                    farmerPhone: bk.farmerPhone || '',
+                    hatcheryName,
+                    hatcheryPhone: bk.hatcheryOwnerPhone || '',
+                    quantity: Number(bk.quantity) || 0,
+                    totalInr,
+                    paidInr: refAmt,
+                    share2Pct: 0,
+                    refId: refIds || bk.paymentId || '-',
+                    balanceRef: '',
+                    paymentMode: bk.refundDetails?.mode === 'RAZORPAY_INSTANT' ? 'Razorpay Refund' : 'Refund',
+                    status: 'REFUNDED TO BUYER',
+                    reason: bk.refundDetails?.reason || bk.cancelReason || 'Admin Cancelled & Refunded',
+                    booking: bk,
+                });
+            }
+        });
+
+        entries.sort((a, b) => (b.sortMs || 0) - (a.sortMs || 0));
+
+        const q = statementSearch.trim().toLowerCase();
+        const filtered = entries.filter((e) => {
+            if (statementFilter !== 'ALL' && e.type !== statementFilter) return false;
+            if (q) {
+                const hay = `${e.bookingId} ${e.farmerName} ${e.farmerPhone} ${e.hatcheryName} ${e.refId} ${e.status} ${e.reason}`.toLowerCase();
+                if (!hay.includes(q)) return false;
+            }
+            return true;
+        });
+
+        return {
+            entries: filtered,
+            allCount: entries.length,
+            creditCount,
+            refundCount,
+            totalGrossShare,
+            totalCollectedInr,
+            totalRefundedInr,
+            netCollectedInr: Math.max(0, totalCollectedInr - totalRefundedInr),
+        };
+    }, [dateFilteredBookings, hatcheryProfilesMap, statementFilter, statementSearch]);
 
     // Broker Payout Ledger
     const brokerLedger = useMemo(() => {
@@ -1157,8 +1291,8 @@ export default function SuperAdmin() {
                                             type="button"
                                             onClick={() => setBookingBannerTarget(t.key)}
                                             className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer ${selectedTarget.key === t.key
-                                                ? 'bg-teal-600 text-white border-teal-600'
-                                                : 'border-slate-500/30 opacity-80 hover:opacity-100'
+                                                    ? 'bg-teal-600 text-white border-teal-600'
+                                                    : 'border-slate-500/30 opacity-80 hover:opacity-100'
                                                 }`}
                                         >
                                             {t.label}
@@ -1809,8 +1943,8 @@ export default function SuperAdmin() {
             <div
                 role="alert"
                 className={`fixed bottom-5 left-1/2 -translate-x-1/2 sm:left-auto sm:translate-x-0 sm:right-6 sm:bottom-6 z-[10000] w-[calc(100vw-2rem)] max-w-sm sm:w-auto sm:min-w-[300px] sm:max-w-md px-4 py-3.5 rounded-2xl shadow-2xl border-2 flex items-start gap-3 transition-all ${isErr
-                    ? 'bg-rose-950/95 text-rose-50 border-rose-500 ring-4 ring-rose-500/25'
-                    : 'bg-slate-900/95 text-white border-emerald-500 ring-4 ring-emerald-500/20'
+                        ? 'bg-rose-950/95 text-rose-50 border-rose-500 ring-4 ring-rose-500/25'
+                        : 'bg-slate-900/95 text-white border-emerald-500 ring-4 ring-emerald-500/20'
                     }`}
             >
                 <div className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${isErr ? 'bg-rose-500/25 text-rose-300' : 'bg-emerald-500/20 text-emerald-300'}`}>
@@ -2115,7 +2249,7 @@ export default function SuperAdmin() {
                                                     {u.role === 'seller' && getSellerHatcheryName(u) && (
                                                         <div className="text-[11px] font-bold text-teal-500 truncate">{getSellerHatcheryName(u)}</div>
                                                     )}
-                                                    <div className="font-mono text-[11px] opacity-70">{u.role} • {String(u.phone || '').replace(/^(buyer|seller|mediator)_/, '')}</div>
+                                                    <div className="font-mono text-[11px] opacity-70">{u.role} • {String(u.phone || '').replace(/^(buyer|seller|mediator)_/, '').replace(/_(buyer|seller|mediator)$/, '')}</div>
                                                 </button>
                                             ))}
                                         </div>
@@ -2293,10 +2427,10 @@ export default function SuperAdmin() {
                                         <h2 className="text-sm sm:text-base font-extrabold">Live Site Visitors (Real-Time)</h2>
                                         <span
                                             className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full inline-flex items-center gap-1 ${liveConnStatus === 'live'
-                                                ? 'bg-emerald-500/15 text-emerald-500'
-                                                : liveConnStatus === 'error'
-                                                    ? 'bg-rose-500/15 text-rose-500'
-                                                    : 'bg-amber-500/15 text-amber-500'
+                                                    ? 'bg-emerald-500/15 text-emerald-500'
+                                                    : liveConnStatus === 'error'
+                                                        ? 'bg-rose-500/15 text-rose-500'
+                                                        : 'bg-amber-500/15 text-amber-500'
                                                 }`}
                                         >
                                             <span className={`w-1.5 h-1.5 rounded-full ${liveConnStatus === 'live' ? 'bg-emerald-500 animate-pulse' : liveConnStatus === 'error' ? 'bg-rose-500' : 'bg-amber-500'}`} />
@@ -2868,7 +3002,7 @@ export default function SuperAdmin() {
                                         exportCsv(
                                             `AquaMark_Users_${new Date().toISOString().slice(0, 10)}.csv`,
                                             ['Name', 'Hatchery Name', 'Phone', 'Role', 'Security', 'Account Created', 'Last Login'],
-                                            filteredUsers.map((u) => [u.name, getSellerHatcheryName(u) || '', String(u.phone || '').replace(/^(buyer|seller|mediator)_/, ''), u.role, String(u.password || '').startsWith('pbkdf2_v1$') ? 'PBKDF2 Hashed' : 'Legacy', getUserCreatedIso(u).iso || '', u.last_login || ''])
+                                            filteredUsers.map((u) => [u.name, getSellerHatcheryName(u) || '', String(u.phone || '').replace(/^(buyer|seller|mediator)_/, '').replace(/_(buyer|seller|mediator)$/, ''), u.role, String(u.password || '').startsWith('pbkdf2_v1$') ? 'PBKDF2 Hashed' : 'Legacy', getUserCreatedIso(u).iso || '', u.last_login || ''])
                                         )
                                     }
                                     className={`px-3.5 py-2 rounded-xl border text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer ${subBg}`}
@@ -2899,7 +3033,7 @@ export default function SuperAdmin() {
 
                         <div className="max-h-[65vh] overflow-y-auto space-y-2.5 pr-1">
                             {filteredUsers.map((u, idx) => {
-                                const cleanPh = String(u.phone || '').replace(/^(buyer|seller|mediator)_/, '');
+                                const cleanPh = String(u.phone || '').replace(/^(buyer|seller|mediator)_/, '').replace(/_(buyer|seller|mediator)$/, '');
                                 const isHashed = String(u.password || '').startsWith('pbkdf2_v1$');
                                 return (
                                     <div
@@ -2951,25 +3085,147 @@ export default function SuperAdmin() {
             TAB 6: ZONE ANALYTICS & TOP HATCHERIES LEADERBOARD
            ================================================================ */}
                 {activeTab === 'analytics' && (
-                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                    <div className="space-y-4">
+                        {/* DETAILED AQUAMARK SHARE & REFUND STATEMENT (BANK-STYLE LEDGER) */}
                         <div className={`rounded-2xl p-4 sm:p-6 border shadow-xs space-y-4 ${cardBg}`}>
-                            <h3 className="font-extrabold text-sm sm:text-base flex items-center gap-2">
-                                <BarChart3 className="w-5 h-5 text-teal-500" /> Coastal Zone-Wise GMV & Demand
-                            </h3>
-                            {analyticsData.zones.length === 0 ? (
-                                <p className="text-xs opacity-60 py-6 text-center">No zone data yet.</p>
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div>
+                                    <h3 className="font-extrabold text-sm sm:text-base flex items-center gap-2">
+                                        <Wallet className="w-5 h-5 text-emerald-500" /> AquaMark Share &amp; Refund Statement
+                                    </h3>
+                                    <p className="text-[11px] opacity-70">Complete incoming collections, 2% platform share &amp; outgoing buyer refunds. Tap any row for full details.</p>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        exportCsv(
+                                            `AquaMark_Share_Statement_${new Date().toISOString().slice(0, 10)}.csv`,
+                                            ['Date/Time', 'Type', 'Booking ID', 'Farmer', 'Farmer Phone', 'Hatchery', 'Quantity PL', 'Amount INR', 'AquaMark 2% Share', 'Payment/Refund Ref', 'Status', 'Reason'],
+                                            statementData.entries.map((e) => [
+                                                e.dateTime, e.type, e.bookingId, e.farmerName, e.farmerPhone, e.hatcheryName, e.quantity,
+                                                e.type === 'REFUND' ? -e.paidInr : e.paidInr, e.share2Pct, e.refId, e.status, e.reason
+                                            ])
+                                        )
+                                    }
+                                    className={`px-3 py-1.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer ${subBg}`}
+                                >
+                                    <Download className="w-3.5 h-3.5 text-teal-500" /> Export Statement CSV
+                                </button>
+                            </div>
+
+                            {/* Statement Summary Strip */}
+                            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
+                                <div className={`rounded-xl p-3 border ${subBg}`}>
+                                    <div className="text-[10px] font-bold uppercase opacity-65">AquaMark 2% Share</div>
+                                    <div className="text-base sm:text-lg font-black text-emerald-500 mt-0.5">₹{statementData.totalGrossShare.toLocaleString('en-IN')}</div>
+                                    <div className="text-[10px] opacity-65">From active bookings</div>
+                                </div>
+                                <div className={`rounded-xl p-3 border ${subBg}`}>
+                                    <div className="text-[10px] font-bold uppercase opacity-65">Total Credits (Paid In)</div>
+                                    <div className="text-base sm:text-lg font-black text-teal-500 mt-0.5">+₹{statementData.totalCollectedInr.toLocaleString('en-IN')}</div>
+                                    <div className="text-[10px] opacity-65">{statementData.creditCount} booking entries</div>
+                                </div>
+                                <div className={`rounded-xl p-3 border ${subBg}`}>
+                                    <div className="text-[10px] font-bold uppercase opacity-65">Total Refunds (Sent Out)</div>
+                                    <div className="text-base sm:text-lg font-black text-rose-500 mt-0.5">-₹{statementData.totalRefundedInr.toLocaleString('en-IN')}</div>
+                                    <div className="text-[10px] opacity-65">{statementData.refundCount} buyer refunds</div>
+                                </div>
+                                <div className={`rounded-xl p-3 border ${subBg}`}>
+                                    <div className="text-[10px] font-bold uppercase opacity-65">Net Retained Flow</div>
+                                    <div className="text-base sm:text-lg font-black mt-0.5">₹{statementData.netCollectedInr.toLocaleString('en-IN')}</div>
+                                    <div className="text-[10px] opacity-65">Credits minus refunds</div>
+                                </div>
+                            </div>
+
+                            {/* Filters + Search */}
+                            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                    {[
+                                        { id: 'ALL', label: `All (${statementData.allCount})` },
+                                        { id: 'CREDIT', label: `Credits (${statementData.creditCount})` },
+                                        { id: 'REFUND', label: `Refunds (${statementData.refundCount})` },
+                                    ].map((f) => (
+                                        <button
+                                            key={f.id}
+                                            type="button"
+                                            onClick={() => setStatementFilter(f.id)}
+                                            className={`px-3 py-1 rounded-full text-[11px] font-bold border cursor-pointer ${statementFilter === f.id
+                                                    ? (f.id === 'REFUND' ? 'bg-rose-600 text-white border-rose-600' : 'bg-teal-600 text-white border-teal-600')
+                                                    : subBg
+                                                }`}
+                                        >
+                                            {f.label}
+                                        </button>
+                                    ))}
+                                </div>
+                                <div className="relative sm:w-72">
+                                    <Search className="w-3.5 h-3.5 opacity-50 absolute left-3 top-1/2 -translate-y-1/2" />
+                                    <input
+                                        type="text"
+                                        value={statementSearch}
+                                        onChange={(e) => setStatementSearch(e.target.value)}
+                                        placeholder="Search ID, Farmer, Hatchery, UTR, Refund..."
+                                        className={`w-full border rounded-xl pl-8 pr-3 py-1.5 text-xs ${inputCls}`}
+                                    />
+                                </div>
+                            </div>
+
+                            {/* Statement Rows */}
+                            {statementData.entries.length === 0 ? (
+                                <p className="text-xs opacity-60 py-8 text-center">No matching statement transactions found.</p>
                             ) : (
-                                <div className="space-y-3">
-                                    {analyticsData.zones.map((z) => {
-                                        const pct = Math.max(8, Math.round((z.gmv / analyticsData.maxZoneGmv) * 100));
+                                <div className="max-h-[55vh] overflow-y-auto overscroll-contain space-y-2 pr-1">
+                                    {statementData.entries.map((entry) => {
+                                        const isRef = entry.type === 'REFUND';
                                         return (
-                                            <div key={z.zone} className="space-y-1 text-xs">
-                                                <div className="flex items-center justify-between font-bold">
-                                                    <span>{z.zone} ({z.orders} orders)</span>
-                                                    <span className="text-emerald-500">₹{z.gmv.toLocaleString('en-IN')}</span>
+                                            <div
+                                                key={entry.id}
+                                                onClick={() => setSelectedBooking(entry.booking)}
+                                                className={`border rounded-xl p-3 flex flex-wrap items-start justify-between gap-2.5 text-xs cursor-pointer transition ${isRef
+                                                        ? 'border-rose-500/30 bg-rose-500/5 hover:border-rose-500'
+                                                        : `hover:border-teal-500 ${subBg}`
+                                                    }`}
+                                            >
+                                                <div className="min-w-0 flex-1 space-y-0.5">
+                                                    <div className="flex flex-wrap items-center gap-1.5">
+                                                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase ${isRef ? 'bg-rose-500/15 text-rose-500' : 'bg-emerald-500/15 text-emerald-500'
+                                                            }`}>
+                                                            {isRef ? 'REFUND OUT' : 'CREDIT IN'}
+                                                        </span>
+                                                        <span className="font-mono font-extrabold text-teal-500">{entry.bookingId}</span>
+                                                        <span className="text-[10px] opacity-65">• {entry.dateTime}</span>
+                                                    </div>
+                                                    <div className="font-bold truncate">
+                                                        {isRef
+                                                            ? `Refunded to ${entry.farmerName} (+91 ${entry.farmerPhone}) • ${entry.hatcheryName}`
+                                                            : `From ${entry.farmerName} (+91 ${entry.farmerPhone}) → ${entry.hatcheryName}`}
+                                                    </div>
+                                                    <div className="text-[11px] opacity-75 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                                                        <span>{(entry.quantity || 0).toLocaleString('en-IN')} PL</span>
+                                                        <span>•</span>
+                                                        <span className="font-mono">{isRef ? 'Refund Ref:' : `${entry.paymentMode}:`} {entry.refId}</span>
+                                                        <span>•</span>
+                                                        <span className="font-bold">{entry.status}</span>
+                                                    </div>
+                                                    {entry.reason && (
+                                                        <div className="text-[10px] opacity-75 italic">Reason: {entry.reason}</div>
+                                                    )}
                                                 </div>
-                                                <div className="h-2.5 rounded-full bg-slate-500/20 overflow-hidden">
-                                                    <div className="h-full bg-teal-500 rounded-full" style={{ width: `${pct}%` }} />
+                                                <div className="text-right shrink-0 flex items-center gap-2">
+                                                    <div>
+                                                        <div className={`font-black text-sm ${isRef ? 'text-rose-500' : 'text-emerald-500'}`}>
+                                                            {isRef ? `-₹${entry.paidInr.toLocaleString('en-IN')}` : `+₹${entry.paidInr.toLocaleString('en-IN')}`}
+                                                        </div>
+                                                        {!isRef && (
+                                                            <div className="text-[10px] font-bold text-teal-500">
+                                                                2% Share: ₹{entry.share2Pct.toLocaleString('en-IN')}
+                                                            </div>
+                                                        )}
+                                                        {isRef && (
+                                                            <div className="text-[10px] opacity-65">To Original Source</div>
+                                                        )}
+                                                    </div>
+                                                    <ChevronRight className="w-4 h-4 opacity-50 shrink-0" />
                                                 </div>
                                             </div>
                                         );
@@ -2978,43 +3234,81 @@ export default function SuperAdmin() {
                             )}
                         </div>
 
-                        <div className={`rounded-2xl p-4 sm:p-6 border shadow-xs space-y-4 ${cardBg}`}>
-                            <div className="flex items-center justify-between">
+                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                            <div className={`rounded-2xl p-4 sm:p-6 border shadow-xs space-y-4 ${cardBg}`}>
                                 <h3 className="font-extrabold text-sm sm:text-base flex items-center gap-2">
-                                    <Award className="w-5 h-5 text-amber-500" /> Top Hatcheries Leaderboard
+                                    <BarChart3 className="w-5 h-5 text-teal-500" /> Coastal Zone-Wise GMV &amp; Demand
                                 </h3>
-                                <button
-                                    type="button"
-                                    onClick={() =>
-                                        exportCsv(
-                                            `AquaMark_Hatchery_Revenue_${new Date().toISOString().slice(0, 10)}.csv`,
-                                            ['Hatchery', 'Zone', 'Phone', 'Orders', 'Settled', 'Total PL', 'GMV INR'],
-                                            analyticsData.topHatcheries.map((h) => [h.name, h.zone, h.phone, h.orders, h.settled, h.pl, h.gmv])
-                                        )
-                                    }
-                                    className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer ${subBg}`}
-                                >
-                                    <Download className="w-3 h-3" /> CSV
-                                </button>
+                                {analyticsData.zones.length === 0 ? (
+                                    <p className="text-xs opacity-60 py-6 text-center">No zone data yet.</p>
+                                ) : (
+                                    <div className="space-y-3">
+                                        {analyticsData.zones.map((z) => {
+                                            const pct = Math.max(8, Math.round((z.gmv / analyticsData.maxZoneGmv) * 100));
+                                            return (
+                                                <div key={z.zone} className="space-y-1 text-xs">
+                                                    <div className="flex items-center justify-between font-bold">
+                                                        <span>{z.zone} ({z.orders} orders)</span>
+                                                        <span className="text-emerald-500">₹{z.gmv.toLocaleString('en-IN')}</span>
+                                                    </div>
+                                                    <div className="h-2.5 rounded-full bg-slate-500/20 overflow-hidden">
+                                                        <div className="h-full bg-teal-500 rounded-full" style={{ width: `${pct}%` }} />
+                                                    </div>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                )}
                             </div>
-                            {analyticsData.topHatcheries.length === 0 ? (
-                                <p className="text-xs opacity-60 py-6 text-center">No hatchery sales data yet.</p>
-                            ) : (
-                                <div className="space-y-2.5">
-                                    {analyticsData.topHatcheries.map((h, i) => (
-                                        <div key={`${h.phone}-${i}`} className={`border rounded-xl p-3 flex items-center justify-between gap-2 text-xs ${subBg}`}>
-                                            <div className="min-w-0">
-                                                <div className="font-extrabold text-sm truncate">#{i + 1} {h.name}</div>
-                                                <div className="opacity-70 text-[11px]">{h.zone} • {h.orders} orders ({h.settled} settled) • {(h.pl / 100000).toFixed(1)}L PL</div>
-                                            </div>
-                                            <div className="text-right shrink-0">
-                                                <div className="font-black text-emerald-500">₹{h.gmv.toLocaleString('en-IN')}</div>
-                                                <div className="text-[10px] opacity-65">2%: ₹{Math.round(h.gmv * 0.02).toLocaleString('en-IN')}</div>
-                                            </div>
-                                        </div>
-                                    ))}
+
+                            <div className={`rounded-2xl p-4 sm:p-6 border shadow-xs space-y-4 ${cardBg}`}>
+                                <div className="flex items-center justify-between">
+                                    <div>
+                                        <h3 className="font-extrabold text-sm sm:text-base flex items-center gap-2">
+                                            <Award className="w-5 h-5 text-amber-500" /> Top Hatcheries Leaderboard
+                                        </h3>
+                                        <p className="text-[10px] opacity-65">Click any hatchery to view full transaction statement</p>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() =>
+                                            exportCsv(
+                                                `AquaMark_Hatchery_Revenue_${new Date().toISOString().slice(0, 10)}.csv`,
+                                                ['Hatchery', 'Zone', 'Phone', 'Orders', 'Settled', 'Total PL', 'GMV INR'],
+                                                analyticsData.topHatcheries.map((h) => [h.name, h.zone, h.phone, h.orders, h.settled, h.pl, h.gmv])
+                                            )
+                                        }
+                                        className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer ${subBg}`}
+                                    >
+                                        <Download className="w-3 h-3" /> CSV
+                                    </button>
                                 </div>
-                            )}
+                                {analyticsData.topHatcheries.length === 0 ? (
+                                    <p className="text-xs opacity-60 py-6 text-center">No hatchery sales data yet.</p>
+                                ) : (
+                                    <div className="space-y-2.5">
+                                        {analyticsData.topHatcheries.map((h, i) => (
+                                            <div
+                                                key={`${h.phone}-${i}`}
+                                                onClick={() => setSelectedHatcheryStatement({ phone: h.phone, name: h.name, zone: h.zone })}
+                                                className={`border hover:border-teal-500 rounded-xl p-3 flex items-center justify-between gap-2 text-xs cursor-pointer transition ${subBg}`}
+                                            >
+                                                <div className="min-w-0">
+                                                    <div className="font-extrabold text-sm truncate">#{i + 1} {h.name}</div>
+                                                    <div className="opacity-70 text-[11px]">{h.zone} • {h.orders} orders ({h.settled} settled) • {(h.pl / 100000).toFixed(1)}L PL</div>
+                                                </div>
+                                                <div className="text-right shrink-0 flex items-center gap-2">
+                                                    <div>
+                                                        <div className="font-black text-emerald-500">₹{h.gmv.toLocaleString('en-IN')}</div>
+                                                        <div className="text-[10px] opacity-65">2%: ₹{Math.round(h.gmv * 0.02).toLocaleString('en-IN')}</div>
+                                                    </div>
+                                                    <ChevronRight className="w-4 h-4 opacity-50 shrink-0" />
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
                         </div>
                     </div>
                 )}
@@ -3225,10 +3519,10 @@ export default function SuperAdmin() {
                                 {kvStore.admin_broadcast?.active ? (
                                     <div className="space-y-3">
                                         <div className={`rounded-xl p-3.5 border text-xs space-y-1 ${kvStore.admin_broadcast.priority === 'urgent'
-                                            ? 'bg-rose-500/10 border-rose-500/40'
-                                            : kvStore.admin_broadcast.priority === 'warning'
-                                                ? 'bg-amber-500/10 border-amber-500/40'
-                                                : 'bg-teal-500/10 border-teal-500/40'
+                                                ? 'bg-rose-500/10 border-rose-500/40'
+                                                : kvStore.admin_broadcast.priority === 'warning'
+                                                    ? 'bg-amber-500/10 border-amber-500/40'
+                                                    : 'bg-teal-500/10 border-teal-500/40'
                                             }`}>
                                             <div className="flex items-center justify-between gap-2">
                                                 <span className="font-extrabold">{kvStore.admin_broadcast.title}</span>
@@ -3394,8 +3688,8 @@ export default function SuperAdmin() {
                                     disabled={updatingSupport}
                                     onClick={handleTogglePublicPhoneKycMode}
                                     className={`px-3.5 py-2 rounded-xl text-xs font-bold border cursor-pointer inline-flex items-center gap-1.5 ${kycModeOn
-                                        ? 'bg-amber-500/15 border-amber-500/40 text-amber-600'
-                                        : 'bg-emerald-500/15 border-emerald-500/40 text-emerald-600'
+                                            ? 'bg-amber-500/15 border-amber-500/40 text-amber-600'
+                                            : 'bg-emerald-500/15 border-emerald-500/40 text-emerald-600'
                                         }`}
                                 >
                                     {kycModeOn ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
@@ -3456,10 +3750,10 @@ export default function SuperAdmin() {
                                                             <span className="text-xs font-bold">{tk.category}</span>
                                                             <span
                                                                 className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${isResolved
-                                                                    ? 'bg-emerald-500/15 text-emerald-500'
-                                                                    : isEscalated
-                                                                        ? 'bg-rose-500/15 text-rose-500'
-                                                                        : 'bg-amber-500/15 text-amber-500'
+                                                                        ? 'bg-emerald-500/15 text-emerald-500'
+                                                                        : isEscalated
+                                                                            ? 'bg-rose-500/15 text-rose-500'
+                                                                            : 'bg-amber-500/15 text-amber-500'
                                                                     }`}
                                                             >
                                                                 {isResolved ? 'RESOLVED' : isEscalated ? `ESCALATED (${Math.floor(ageHrs / 24)}d)` : `OPEN (${ageHrs}h ago)`}
@@ -3528,7 +3822,7 @@ export default function SuperAdmin() {
           MODAL 1: BOOKING FULL-DETAIL INSPECTOR & DISPUTE RESOLUTION
          ================================================================ */}
             {selectedBooking && (
-                <div data-aqm-modal="true" className="fixed inset-0 overscroll-contain bg-slate-950/75 backdrop-blur-xs z-50 flex items-center justify-center p-3 sm:p-4">
+                <div data-aqm-modal="true" className="fixed inset-0 overscroll-contain bg-slate-950/75 backdrop-blur-xs z-[60] flex items-center justify-center p-3 sm:p-4">
                     <div className={`rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl border space-y-4 max-h-[88vh] overflow-y-auto overscroll-contain ${cardBg}`}>
                         <div className="flex items-start justify-between gap-2 border-b border-slate-500/20 pb-3">
                             <div>
@@ -3638,7 +3932,103 @@ export default function SuperAdmin() {
                                 <div className="flex justify-between py-1 border-b border-slate-500/15"><span>Species / Stage:</span><b>{selectedBatch.species} ({selectedBatch.plStage})</b></div>
                                 <div className="flex justify-between py-1 border-b border-slate-500/15"><span>Rate / Bonus / Salinity:</span><b>₹{selectedBatch.pricePer1000} • +{selectedBatch.bonusPercent}% • {selectedBatch.salinity} PPT</b></div>
                                 <div className="flex justify-between py-1 border-b border-slate-500/15"><span>Available Stock:</span><b>{(selectedBatch.availableStock || 0).toLocaleString('en-IN')} PL</b></div>
-                                <div className="flex justify-between py-1 border-b border-slate-500/15"><span>Orders / GMV:</span><b className="text-emerald-500">{batchBks.length} Orders • ₹{batchGmv.toLocaleString('en-IN')}</b></div>
+                                <div className="flex justify-between py-1 border-b border-slate-500/15">
+                                    <span>Batch Orders / GMV:</span>
+                                    <b className="text-emerald-500">{batchBks.length} Orders • ₹{batchGmv.toLocaleString('en-IN')}</b>
+                                </div>
+                                {(() => {
+                                    const allHatcheryBks = bookingsList.filter((b) =>
+                                        (selectedBatch.ownerPhone && b.hatcheryOwnerPhone === selectedBatch.ownerPhone) || b.batch?.id === selectedBatch.id
+                                    );
+                                    const activeHBks = allHatcheryBks.filter((b) => b.packingStatus !== 'CANCELLED' && b.settlement?.status !== 'CANCELLED_REFUNDED' && b.settlement?.status !== 'CANCELLED_NON_REFUNDABLE');
+                                    const hGmv = activeHBks.reduce((s, b) => s + (Number(b.totalSeedCost) || 0), 0);
+                                    const hShare = activeHBks.reduce((s, b) => s + (Number(b.settlement?.platform2Pct) || Math.round((Number(b.totalSeedCost) || 0) * 0.02)), 0);
+                                    const hRefunded = allHatcheryBks
+                                        .filter((b) => b.settlement?.status === 'CANCELLED_REFUNDED' || b.refundDetails)
+                                        .reduce((s, b) => s + (Number(b.refundDetails?.totalRefundedInr) || Number(b.tokenAdvance) || 0), 0);
+                                    return (
+                                        <div className={`mt-2 rounded-xl border overflow-hidden ${subBg}`}>
+                                            <button
+                                                type="button"
+                                                onClick={() => setShowBatchTxList((v) => !v)}
+                                                className="w-full px-3 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-teal-500/5 transition cursor-pointer"
+                                            >
+                                                <span className="font-extrabold flex items-center gap-1.5 min-w-0">
+                                                    <Wallet className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                                                    <span className="truncate">Hatchery Transactions ({allHatcheryBks.length})</span>
+                                                    <span className="text-[10px] font-bold text-emerald-500 shrink-0">2%: ₹{hShare.toLocaleString('en-IN')}</span>
+                                                </span>
+                                                <span className="inline-flex items-center gap-1 text-[10px] font-bold opacity-70 shrink-0">
+                                                    {showBatchTxList ? 'Hide' : 'View'}
+                                                    <ChevronRight className={`w-3.5 h-3.5 transition-transform duration-200 ${showBatchTxList ? 'rotate-90' : ''}`} />
+                                                </span>
+                                            </button>
+                                            {showBatchTxList && (
+                                                <div className="p-3 pt-2 border-t border-slate-500/20 space-y-2">
+                                                    <div className="grid grid-cols-3 gap-1.5 text-center text-[10px]">
+                                                        <div className="p-1.5 rounded-lg border border-slate-500/20">
+                                                            <div className="opacity-65">Total GMV</div>
+                                                            <div className="font-black text-emerald-500">₹{hGmv.toLocaleString('en-IN')}</div>
+                                                        </div>
+                                                        <div className="p-1.5 rounded-lg border border-slate-500/20">
+                                                            <div className="opacity-65">AquaMark 2%</div>
+                                                            <div className="font-black text-teal-500">₹{hShare.toLocaleString('en-IN')}</div>
+                                                        </div>
+                                                        <div className="p-1.5 rounded-lg border border-slate-500/20">
+                                                            <div className="opacity-65">Refunded</div>
+                                                            <div className="font-black text-rose-500">₹{hRefunded.toLocaleString('en-IN')}</div>
+                                                        </div>
+                                                    </div>
+                                                    {allHatcheryBks.length === 0 ? (
+                                                        <p className="text-[11px] opacity-65 text-center py-2">No transactions yet for this hatchery.</p>
+                                                    ) : (
+                                                        <div className="max-h-52 overflow-y-auto overscroll-contain space-y-1.5 pr-0.5">
+                                                            {allHatcheryBks.map((bk) => {
+                                                                const isRef = bk.settlement?.status === 'CANCELLED_REFUNDED' || Boolean(bk.refundDetails);
+                                                                const isCan = bk.packingStatus === 'CANCELLED' || bk.settlement?.status === 'CANCELLED_NON_REFUNDABLE' || isRef;
+                                                                const sh = isCan ? 0 : (Number(bk.settlement?.platform2Pct) || Math.round((Number(bk.totalSeedCost) || 0) * 0.02));
+                                                                return (
+                                                                    <div
+                                                                        key={bk.bookingId}
+                                                                        onClick={() => setSelectedBooking(bk)}
+                                                                        className={`p-2 rounded-lg border flex items-center justify-between gap-2 text-[11px] cursor-pointer transition ${isRef ? 'border-rose-500/30 bg-rose-500/5 hover:border-rose-500' : 'border-slate-500/20 hover:border-teal-500'
+                                                                            }`}
+                                                                    >
+                                                                        <div className="min-w-0">
+                                                                            <div className="font-mono font-extrabold text-teal-500 truncate">{bk.bookingId} <span className="opacity-65 font-sans font-normal">• {bk.date}</span></div>
+                                                                            <div className="font-bold truncate">{bk.farmerName} • {(bk.quantity || 0).toLocaleString('en-IN')} PL</div>
+                                                                            <div className="text-[10px] opacity-70">{isRef ? `Refunded ₹${(Number(bk.refundDetails?.totalRefundedInr) || Number(bk.tokenAdvance) || 0).toLocaleString('en-IN')}` : (bk.settlement?.status || 'ADVANCE_PAID')}</div>
+                                                                        </div>
+                                                                        <div className="text-right shrink-0 flex items-center gap-1">
+                                                                            <div>
+                                                                                <div className={`font-black ${isRef ? 'text-rose-500' : 'text-emerald-500'}`}>
+                                                                                    {isRef ? `-₹${(Number(bk.refundDetails?.totalRefundedInr) || Number(bk.tokenAdvance) || 0).toLocaleString('en-IN')}` : `₹${(Number(bk.totalSeedCost) || 0).toLocaleString('en-IN')}`}
+                                                                                </div>
+                                                                                {!isCan && <div className="text-[9px] text-teal-500 font-bold">2%: ₹{sh.toLocaleString('en-IN')}</div>}
+                                                                            </div>
+                                                                            <ChevronRight className="w-3.5 h-3.5 opacity-50" />
+                                                                        </div>
+                                                                    </div>
+                                                                );
+                                                            })}
+                                                        </div>
+                                                    )}
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setSelectedHatcheryStatement({
+                                                            phone: selectedBatch.ownerPhone,
+                                                            name: selectedBatch.realName || selectedBatch.hatcheryCode || 'Hatchery',
+                                                            zone: selectedBatch.zone || prof.zone || '-',
+                                                        })}
+                                                        className="w-full py-1.5 rounded-lg border border-teal-500/35 text-teal-500 font-bold text-[11px] hover:bg-teal-500/10 cursor-pointer"
+                                                    >
+                                                        Open Full Hatchery Statement View
+                                                    </button>
+                                                </div>
+                                            )}
+                                        </div>
+                                    );
+                                })()}
                                 {prof.bankDetails?.upiId && (
                                     <div className="flex justify-between py-1 border-b border-slate-500/15"><span>Hatchery UPI:</span><b className="font-mono text-teal-500">{prof.bankDetails.upiId}</b></div>
                                 )}
@@ -3670,7 +4060,7 @@ export default function SuperAdmin() {
           MODAL 3: USER FULL-DETAIL INSPECTOR & PASSWORD MANAGEMENT
          ================================================================ */}
             {selectedUser && (() => {
-                const cleanPh = String(selectedUser.phone || '').replace(/^(buyer|seller|mediator)_/, '');
+                const cleanPh = String(selectedUser.phone || '').replace(/^(buyer|seller|mediator)_/, '').replace(/_(buyer|seller|mediator)$/, '');
                 const userBks = bookingsList.filter(
                     (b) => b.farmerPhone === cleanPh || b.hatcheryOwnerPhone === cleanPh || b.brokerPhone === cleanPh
                 );
@@ -3879,7 +4269,7 @@ export default function SuperAdmin() {
                 const isStillOnline = Boolean(liveFresh);
                 const cleanPh = String(v.phone || '').replace(/\D/g, '').slice(-10);
                 const matchedAccount = v.isLoggedIn
-                    ? usersList.find((u) => String(u.phone || '').replace(/^(buyer|seller|mediator)_/, '') === cleanPh && u.role === v.role)
+                    ? usersList.find((u) => String(u.phone || '').replace(/^(buyer|seller|mediator)_/, '').replace(/_(buyer|seller|mediator)$/, '') === cleanPh && u.role === v.role)
                     : null;
 
                 return (
@@ -3984,6 +4374,145 @@ export default function SuperAdmin() {
                 );
             })()}
             {/* ADMIN PAUSE BATCH REASON MODAL */}
+            {/* ================================================================
+          MODAL 5A: FULL HATCHERY TRANSACTION STATEMENT
+         ================================================================ */}
+            {selectedHatcheryStatement && (() => {
+                const hPh = String(selectedHatcheryStatement.phone || '').replace(/\D/g, '').slice(-10);
+                const hProf = hatcheryProfilesMap[hPh] || {};
+                const hBookings = bookingsList.filter((b) => {
+                    const bPh = String(b.hatcheryOwnerPhone || '').replace(/\D/g, '').slice(-10);
+                    return (hPh && bPh === hPh) || (selectedHatcheryStatement.name && b.batch?.realName === selectedHatcheryStatement.name);
+                });
+                const activeBks = hBookings.filter((b) => b.packingStatus !== 'CANCELLED' && b.settlement?.status !== 'CANCELLED_REFUNDED' && b.settlement?.status !== 'CANCELLED_NON_REFUNDABLE');
+                const refundedBks = hBookings.filter((b) => b.settlement?.status === 'CANCELLED_REFUNDED' || Boolean(b.refundDetails));
+                const totalGmv = activeBks.reduce((s, b) => s + (Number(b.totalSeedCost) || 0), 0);
+                const totalPaid = hBookings.reduce((s, b) => s + (Number(b.tokenAdvance) || 0), 0);
+                const totalShare = activeBks.reduce((s, b) => s + (Number(b.settlement?.platform2Pct) || Math.round((Number(b.totalSeedCost) || 0) * 0.02)), 0);
+                const totalRefunded = refundedBks.reduce((s, b) => s + (Number(b.refundDetails?.totalRefundedInr) || Number(b.tokenAdvance) || 0), 0);
+
+                return (
+                    <div
+                        data-aqm-modal="true"
+                        className="fixed inset-0 overscroll-contain bg-slate-950/75 backdrop-blur-xs z-50 flex items-center justify-center p-3 sm:p-4"
+                        onClick={(e) => { if (e.target === e.currentTarget) setSelectedHatcheryStatement(null); }}
+                    >
+                        <div className={`rounded-2xl max-w-2xl w-full p-5 sm:p-6 shadow-2xl border space-y-4 max-h-[88vh] flex flex-col ${cardBg}`}>
+                            <div className="flex items-start justify-between gap-2 border-b border-slate-500/20 pb-3 shrink-0">
+                                <div className="min-w-0">
+                                    <span className="uppercase text-[10px] font-extrabold text-teal-500">Hatchery Revenue &amp; Transaction Statement</span>
+                                    <h3 className="font-extrabold text-base truncate">{selectedHatcheryStatement.name}</h3>
+                                    <p className="text-[11px] opacity-70">
+                                        {selectedHatcheryStatement.zone || hProf.zone || 'Coastal Zone'} {hPh ? `• +91 ${hPh}` : ''} {hProf.caaLicense ? `• ${hProf.caaLicense}` : ''}
+                                    </p>
+                                </div>
+                                <div className="flex items-center gap-2 shrink-0">
+                                    <button
+                                        type="button"
+                                        onClick={() =>
+                                            exportCsv(
+                                                `Hatchery_Statement_${(selectedHatcheryStatement.name || 'Hatchery').replace(/\s+/g, '_')}.csv`,
+                                                ['Date', 'Time', 'Booking ID', 'Farmer', 'Phone', 'Quantity PL', 'Total INR', 'Paid INR', 'AquaMark 2%', 'Refund INR', 'Status', 'Payment/Refund Ref'],
+                                                hBookings.map((bk) => {
+                                                    const isRef = bk.settlement?.status === 'CANCELLED_REFUNDED' || Boolean(bk.refundDetails);
+                                                    const isCan = bk.packingStatus === 'CANCELLED' || bk.settlement?.status === 'CANCELLED_NON_REFUNDABLE' || isRef;
+                                                    return [
+                                                        bk.date || '', bk.time || '', bk.bookingId, bk.farmerName, bk.farmerPhone, bk.quantity || 0,
+                                                        bk.totalSeedCost || 0, bk.tokenAdvance || 0,
+                                                        isCan ? 0 : (Number(bk.settlement?.platform2Pct) || Math.round((Number(bk.totalSeedCost) || 0) * 0.02)),
+                                                        isRef ? (Number(bk.refundDetails?.totalRefundedInr) || Number(bk.tokenAdvance) || 0) : 0,
+                                                        bk.settlement?.status || '', bk.paymentId || ''
+                                                    ];
+                                                })
+                                            )
+                                        }
+                                        className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer ${subBg}`}
+                                    >
+                                        <Download className="w-3 h-3 text-teal-500" /> CSV
+                                    </button>
+                                    <button type="button" onClick={() => setSelectedHatcheryStatement(null)} className="opacity-60 hover:opacity-100 font-bold cursor-pointer p-1">✕</button>
+                                </div>
+                            </div>
+
+                            {/* 4 Summary Boxes */}
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs shrink-0">
+                                <div className={`rounded-xl p-2.5 border ${subBg}`}>
+                                    <div className="text-[10px] opacity-65 font-bold uppercase">Total GMV</div>
+                                    <div className="font-black text-emerald-500 text-sm sm:text-base">₹{totalGmv.toLocaleString('en-IN')}</div>
+                                    <div className="text-[10px] opacity-65">{activeBks.length} active orders</div>
+                                </div>
+                                <div className={`rounded-xl p-2.5 border ${subBg}`}>
+                                    <div className="text-[10px] opacity-65 font-bold uppercase">AquaMark 2%</div>
+                                    <div className="font-black text-teal-500 text-sm sm:text-base">₹{totalShare.toLocaleString('en-IN')}</div>
+                                    <div className="text-[10px] opacity-65">Platform share</div>
+                                </div>
+                                <div className={`rounded-xl p-2.5 border ${subBg}`}>
+                                    <div className="text-[10px] opacity-65 font-bold uppercase">Total Paid In</div>
+                                    <div className="font-black text-sm sm:text-base">₹{totalPaid.toLocaleString('en-IN')}</div>
+                                    <div className="text-[10px] opacity-65">{hBookings.length} total bookings</div>
+                                </div>
+                                <div className={`rounded-xl p-2.5 border ${subBg}`}>
+                                    <div className="text-[10px] opacity-65 font-bold uppercase">Refunded Out</div>
+                                    <div className="font-black text-rose-500 text-sm sm:text-base">₹{totalRefunded.toLocaleString('en-IN')}</div>
+                                    <div className="text-[10px] opacity-65">{refundedBks.length} refunds</div>
+                                </div>
+                            </div>
+
+                            {/* Transaction List */}
+                            <div className="overflow-y-auto overscroll-contain space-y-2 pr-1 flex-1">
+                                {hBookings.length === 0 ? (
+                                    <p className="text-xs opacity-60 text-center py-8">No transactions recorded for this hatchery yet.</p>
+                                ) : (
+                                    hBookings.map((bk) => {
+                                        const isRef = bk.settlement?.status === 'CANCELLED_REFUNDED' || Boolean(bk.refundDetails);
+                                        const isCan = bk.packingStatus === 'CANCELLED' || bk.settlement?.status === 'CANCELLED_NON_REFUNDABLE' || isRef;
+                                        const sh = isCan ? 0 : (Number(bk.settlement?.platform2Pct) || Math.round((Number(bk.totalSeedCost) || 0) * 0.02));
+                                        const refAmt = Number(bk.refundDetails?.totalRefundedInr) || Number(bk.tokenAdvance) || 0;
+                                        const refIds = Array.isArray(bk.refundDetails?.refunds) ? bk.refundDetails.refunds.map((r) => r.refundId).filter(Boolean).join(', ') : '';
+                                        return (
+                                            <div
+                                                key={bk.bookingId}
+                                                onClick={() => setSelectedBooking(bk)}
+                                                className={`p-3 rounded-xl border flex flex-wrap items-center justify-between gap-2 text-xs cursor-pointer transition ${isRef ? 'border-rose-500/30 bg-rose-500/5 hover:border-rose-500' : `hover:border-teal-500 ${subBg}`
+                                                    }`}
+                                            >
+                                                <div className="min-w-0 space-y-0.5">
+                                                    <div className="flex flex-wrap items-center gap-1.5">
+                                                        <span className="font-mono font-extrabold text-teal-500">{bk.bookingId}</span>
+                                                        <span className="text-[10px] opacity-65">• {bk.date} {bk.time}</span>
+                                                        <span className={`px-2 py-0.5 rounded-full text-[9px] font-extrabold uppercase ${isRef ? 'bg-rose-500/15 text-rose-500' : isCan ? 'bg-amber-500/15 text-amber-500' : 'bg-emerald-500/15 text-emerald-500'
+                                                            }`}>
+                                                            {bk.settlement?.status || 'ADVANCE_PAID'}
+                                                        </span>
+                                                    </div>
+                                                    <div className="font-bold">{bk.farmerName} (+91 {bk.farmerPhone}) • {(bk.quantity || 0).toLocaleString('en-IN')} PL</div>
+                                                    <div className="text-[10px] opacity-75 font-mono truncate">
+                                                        UTR/Pay: {bk.paymentId || '-'} {refIds ? `• Refund: ${refIds}` : ''}
+                                                    </div>
+                                                    {isRef && bk.refundDetails?.refundedAt && (
+                                                        <div className="text-[10px] text-rose-500 font-bold">
+                                                            Refunded ₹{refAmt.toLocaleString('en-IN')} on {bk.refundDetails.refundedAt}
+                                                        </div>
+                                                    )}
+                                                </div>
+                                                <div className="text-right shrink-0 flex items-center gap-2">
+                                                    <div>
+                                                        <div className="font-black text-emerald-500">₹{(Number(bk.totalSeedCost) || 0).toLocaleString('en-IN')}</div>
+                                                        <div className="text-[10px] opacity-75">Paid: ₹{(Number(bk.tokenAdvance) || 0).toLocaleString('en-IN')}</div>
+                                                        {!isCan && <div className="text-[10px] font-bold text-teal-500">2% Share: ₹{sh.toLocaleString('en-IN')}</div>}
+                                                    </div>
+                                                    <ChevronRight className="w-4 h-4 opacity-50" />
+                                                </div>
+                                            </div>
+                                        );
+                                    })
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                );
+            })()}
+
             {/* ================================================================
           MODAL 5B: ADMIN CANCEL BOOKING (WITH INSTANT REFUND OR NO REFUND)
          ================================================================ */}
