@@ -3100,7 +3100,7 @@ export default function SuperAdmin() {
                                             <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold inline-flex items-center gap-1 ${isHashed ? 'bg-emerald-500/15 text-emerald-500' : 'bg-amber-500/15 text-amber-500'}`}>
                                                 <KeyRound className="w-3 h-3" /> {isHashed ? 'Encrypted • Reset' : 'Legacy Pass'}
                                             </span>
-                                            <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase ${u.role === 'seller' ? 'bg-teal-500/15 text-teal-500' : u.role === 'mediator' ? 'bg-indigo-500/15 text-indigo-500' : 'bg-emerald-500/15 text-emerald-500'
+                                            <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase ${u.role === 'seller' ? 'bg-amber-500/20 text-amber-600 dark:text-amber-400' : u.role === 'mediator' ? 'bg-indigo-500/15 text-indigo-500' : 'bg-emerald-500/15 text-emerald-500'
                                                 }`}>
                                                 {u.role}
                                             </span>
@@ -4118,7 +4118,12 @@ export default function SuperAdmin() {
                             <div className="flex items-start justify-between gap-2 border-b border-slate-500/20 pb-3">
                                 <div>
                                     <div className="flex items-center gap-2">
-                                        <span className="uppercase text-[10px] font-extrabold text-teal-500">{selectedUser.role}</span>
+                                        <span className={`uppercase text-[10px] font-extrabold px-2 py-0.5 rounded-full ${selectedUser.role === 'seller'
+                                                ? 'bg-amber-500/20 text-amber-600 dark:text-amber-400'
+                                                : selectedUser.role === 'mediator'
+                                                    ? 'bg-indigo-500/15 text-indigo-500'
+                                                    : 'bg-emerald-500/15 text-emerald-500'
+                                            }`}>{selectedUser.role}</span>
                                         {liveMatch && (
                                             <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-500 inline-flex items-center gap-1">
                                                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" /> LIVE NOW
