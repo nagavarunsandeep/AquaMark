@@ -654,10 +654,14 @@ export default function SuperAdmin() {
         const cancelledBookings = dateFilteredBookings.filter(isCancelledFn);
 
         const totalGmv = activeBookings.reduce((s, b) => s + (Number(b.totalSeedCost) || 0), 0);
+        const sellerRetainedFees = cancelledBookings.reduce(
+            (s, b) => s + (Number(b.sellerFeeSettlement?.amountInr) || 0),
+            0
+        );
         const platform2Pct = activeBookings.reduce(
             (s, b) => s + (Number(b.settlement?.platform2Pct) || Math.round((Number(b.totalSeedCost) || 0) * 0.02)),
             0
-        );
+        ) + sellerRetainedFees;
         const totalAdvanceCollected = activeBookings.reduce((s, b) => s + (Number(b.tokenAdvance) || 0), 0);
         const totalPendingBalance = activeBookings.reduce((s, b) => s + (Number(b.balanceAtPacking) || 0), 0);
         const totalPlBooked = activeBookings.reduce((s, b) => s + (Number(b.quantity) || 0), 0);
@@ -829,6 +833,34 @@ export default function SuperAdmin() {
                 reason: bk.cancelReason || '',
                 booking: bk,
             });
+
+            if (bk.sellerFeeSettlement?.amountInr > 0) {
+                const feeAmt = Number(bk.sellerFeeSettlement.amountInr) || 0;
+                totalGrossShare += feeAmt;
+                totalCollectedInr += feeAmt;
+                creditCount += 1;
+                entries.push({
+                    id: `SFEE-${bk.bookingId}`,
+                    type: 'CREDIT',
+                    bookingId: bk.bookingId,
+                    dateTime: bk.sellerFeeSettlement.paidAt || displayTime,
+                    sortMs: tsMs + 1,
+                    farmerName: `${hatcheryName} (Seller 2% Cancel Fee)`,
+                    farmerPhone: bk.hatcheryOwnerPhone || '',
+                    hatcheryName: 'AquaMark Platform Share',
+                    hatcheryPhone: '',
+                    quantity: Number(bk.quantity) || 0,
+                    totalInr,
+                    paidInr: feeAmt,
+                    share2Pct: feeAmt,
+                    refId: bk.sellerFeeSettlement.paymentId || '-',
+                    balanceRef: '',
+                    paymentMode: 'Razorpay (Seller 2% Fee)',
+                    status: 'AQUAMARK 2% RETAINED',
+                    reason: bk.cancelReason || 'Hatchery cancelled — 2% fee settled',
+                    booking: bk,
+                });
+            }
 
             if (isRefunded) {
                 const refAmt = Number(bk.refundDetails?.totalRefundedInr) || paidInr;
@@ -3854,6 +3886,17 @@ export default function SuperAdmin() {
                                 </div>
                                 {selectedBooking.balancePaymentRef && (
                                     <div className="font-mono text-[11px] text-emerald-500 mt-1 break-all">Balance Ref: {selectedBooking.balancePaymentRef}</div>
+                                )}
+                                {selectedBooking.sellerFeeSettlement && (
+                                    <div className="mt-2 p-2.5 rounded-xl border border-amber-500/35 bg-amber-500/10 space-y-0.5 text-[11px]">
+                                        <div className="font-extrabold text-amber-500 flex items-center justify-between">
+                                            <span>✓ Hatchery Paid AquaMark 2% Cancel Fee</span>
+                                            <span>+₹{(selectedBooking.sellerFeeSettlement.amountInr || 0).toLocaleString('en-IN')}</span>
+                                        </div>
+                                        <div className="font-mono text-[10px] opacity-85 break-all">
+                                            Fee Payment ID: <b>{selectedBooking.sellerFeeSettlement.paymentId}</b> • {selectedBooking.sellerFeeSettlement.paidAt}
+                                        </div>
+                                    </div>
                                 )}
                                 {selectedBooking.refundDetails && (
                                     <div className="mt-2 p-2.5 rounded-xl border border-emerald-500/35 bg-emerald-500/10 space-y-1 text-[11px]">

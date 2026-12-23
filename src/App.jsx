@@ -1962,6 +1962,10 @@ function AquaMarkApp() {
     return () => clearInterval(timer);
   }, [cancelConfirmBooking]);
   const [inspectedSellerOrder, setInspectedSellerOrder] = useState(null);
+  const [sellerCancelOrderModal, setSellerCancelOrderModal] = useState(null);
+  const [sellerCancelReason, setSellerCancelReason] = useState('');
+  const [sellerCancelPauseBatch, setSellerCancelPauseBatch] = useState(true);
+  const [sellerCancelProcessing, setSellerCancelProcessing] = useState(false);
   const [selectedBrokerTx, setSelectedBrokerTx] = useState(null);
 
   const [brokerBankForm, setBrokerBankForm] = useState({
@@ -3896,6 +3900,159 @@ function AquaMarkApp() {
       prefillPhone: bookingForm.farmerPhone,
       onSuccess: (rzpId) => finalizeBookingRecord(rzpId, requestedQty, hatcheryFixedCost, marginPaiseNum, transportCost, advance5Pct, chargeNow >= totalPayable, chargeNow),
       onFailure: (msg) => setModalError(msg)
+    });
+  };
+
+  const isBkRefunded = (bk) => bk?.settlement?.status === 'CANCELLED_REFUNDED' || Boolean(bk?.refundDetails);
+
+  const getCancelledBadgeLabel = (bk) => {
+    if (isBkRefunded(bk)) {
+      if (bk?.cancelledBy === 'seller') {
+        return L('✓ Cancelled by Hatchery • Amount Refunded', '✓ హ్యాచరీ రద్దు చేసింది • డబ్బు రిఫండ్ చేయబడింది');
+      }
+      return L('✓ Cancelled by Admin • Amount Refunded', '✓ అడ్మిన్ రద్దు చేశారు • డబ్బు రిఫండ్ చేయబడింది');
+    }
+    return t.cancelledRefundBadge;
+  };
+
+  const handleSellerCancelWithFee = async () => {
+    if (!sellerCancelOrderModal || sellerCancelProcessing) return;
+    const bk = sellerCancelOrderModal;
+    const reason = sellerCancelReason.trim();
+    if (!reason) {
+      showToast(L('Please enter a reason for cancelling this order.', 'ఆర్డర్ రద్దు చేయడానికి కారణం నమోదు చేయండి.'), 'error');
+      return;
+    }
+
+    const platformFeeInr = Math.max(
+      1,
+      Number(bk.settlement?.platform2Pct) || Math.round((Number(bk.totalSeedCost) || 0) * 0.02)
+    );
+    const buyerPids = [bk.paymentId, bk.balancePaymentRef]
+      .map((x) => String(x || '').trim())
+      .filter((pid) => /^pay_[A-Za-z0-9]+$/.test(pid));
+
+    setSellerCancelProcessing(true);
+    launchRazorpayPayment({
+      amountInr: platformFeeInr,
+      description: `AquaMark 2% Share Fee — Cancel Order ${bk.bookingId}`,
+      prefillName: currentUser?.name || myFixedHatchery?.realName || 'Hatchery Owner',
+      prefillPhone: currentUser?.phone || '',
+      onSuccess: async (sellerFeePid) => {
+        try {
+          let refundDetails = null;
+          if (buyerPids.length > 0) {
+            const rRes = await fetch('/api/seller-cancel-refund', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                ...getSignedSessionHeaders(),
+              },
+              body: JSON.stringify({
+                bookingId: bk.bookingId,
+                sellerFeePaymentId: sellerFeePid,
+                expectedFeeInr: platformFeeInr,
+                buyerPaymentIds: buyerPids,
+                reason,
+              }),
+            });
+            const rData = await rRes.json().catch(() => ({}));
+            if (!rRes.ok || !rData?.ok) {
+              showToast(rData?.error || L('Buyer refund API failed. Please contact Admin.', 'బయ్యర్ రిఫండ్ విఫలమైంది. అడ్మిన్‌ను సంప్రదించండి.'), 'error');
+              setSellerCancelProcessing(false);
+              return;
+            }
+            refundDetails = {
+              mode: 'RAZORPAY_INSTANT',
+              fundedBy: 'SELLER_2PCT_FEE',
+              refunds: rData.refunds || [],
+              totalRefundedInr: Number(rData.totalRefundedInr) || Number(bk.tokenAdvance) || 0,
+              refundedAt: new Date().toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }),
+              reason,
+            };
+          } else {
+            refundDetails = {
+              mode: 'MANUAL_OR_OFFLINE',
+              fundedBy: 'SELLER_2PCT_FEE',
+              refunds: [],
+              totalRefundedInr: Number(bk.tokenAdvance) || 0,
+              refundedAt: new Date().toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }),
+              reason,
+            };
+          }
+
+          const nowStr = new Date().toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+          const updatedBk = {
+            ...bk,
+            packingStatus: 'CANCELLED',
+            cancelledBy: 'seller',
+            cancelReason: reason,
+            cancelledAt: nowStr,
+            sellerFeeSettlement: {
+              paymentId: sellerFeePid,
+              amountInr: platformFeeInr,
+              paidAt: nowStr,
+            },
+            refundDetails,
+            settlement: {
+              ...bk.settlement,
+              status: 'CANCELLED_REFUNDED',
+            },
+          };
+
+          await supabase.from('bookings').upsert({
+            booking_id: updatedBk.bookingId,
+            farmer_phone: updatedBk.farmerPhone,
+            farmer_name: updatedBk.farmerName,
+            hatchery_owner_phone: updatedBk.hatcheryOwnerPhone,
+            quantity: updatedBk.quantity,
+            total_seed_cost: updatedBk.totalSeedCost,
+            packing_status: updatedBk.packingStatus,
+            settlement: updatedBk.settlement,
+            data: updatedBk,
+          });
+          setBookings(prev => prev.map(x => x.bookingId === updatedBk.bookingId ? updatedBk : x));
+
+          if (sellerCancelPauseBatch && bk.batch?.id) {
+            const targetBatch = batches.find(b => b.id === bk.batch.id);
+            if (targetBatch && !targetBatch.paused) {
+              const pausedBatch = { ...targetBatch, paused: true };
+              await supabase.from('batches').upsert({ id: pausedBatch.id, owner_phone: pausedBatch.ownerPhone, data: pausedBatch });
+              setBatches(prev => prev.map(b => b.id === pausedBatch.id ? pausedBatch : b));
+            }
+          }
+
+          const refIdsStr = refundDetails?.refunds?.map(r => r.refundId).filter(Boolean).join(', ');
+          await pushAppNotification(
+            bk.farmerPhone,
+            'buyer',
+            L(`Booking Cancelled by Hatchery — Full Refund Initiated (${bk.bookingId})`, `హ్యాచరీ బుకింగ్ రద్దు చేసింది — పూర్తి రిఫండ్ (${bk.bookingId})`),
+            L(
+              `${bk.batch?.realName || 'Hatchery'} cancelled booking ${bk.bookingId} (${reason}). Your full paid amount ₹${(refundDetails.totalRefundedInr || 0).toLocaleString('en-IN')} has been refunded to your original payment source${refIdsStr ? ` (Refund ID: ${refIdsStr})` : ''}.`,
+              `${bk.batch?.realName || 'హ్యాచరీ'} మీ బుకింగ్ ${bk.bookingId} ను రద్దు చేసింది (${reason}). మీరు చెల్లించిన ₹${(refundDetails.totalRefundedInr || 0).toLocaleString('en-IN')} పూర్తిగా రిఫండ్ చేయబడింది.`
+            )
+          );
+
+          setSellerCancelOrderModal(null);
+          setInspectedSellerOrder(null);
+          setSellerTxModal(null);
+          setSellerCancelReason('');
+          showToast(
+            L(
+              `Order ${bk.bookingId} cancelled! AquaMark 2% fee (₹${platformFeeInr.toLocaleString('en-IN')}) settled & full ₹${(refundDetails.totalRefundedInr || 0).toLocaleString('en-IN')} refunded to buyer.`,
+              `ఆర్డర్ ${bk.bookingId} రద్దు అయింది! 2% ఫీజు చెల్లించి బయ్యర్‌కు పూర్తి రిఫండ్ పంపబడింది.`
+            )
+          );
+        } catch (err) {
+          showToast(err?.message || 'Cancellation failed.', 'error');
+        } finally {
+          setSellerCancelProcessing(false);
+        }
+      },
+      onFailure: (errMsg) => {
+        setSellerCancelProcessing(false);
+        showToast(errMsg || L('2% fee payment cancelled. Order remains active.', 'ఫీజు పేమెంట్ రద్దు చేయబడింది.'), 'error');
+      },
     });
   };
 
@@ -7157,13 +7314,13 @@ function AquaMarkApp() {
                                       <span className={`text-[10px] sm:text-[11px] font-bold px-2 py-0.5 rounded-full ${isFinalCleared
                                         ? 'bg-emerald-500/15 text-emerald-500'
                                         : isCancelled
-                                          ? 'bg-rose-500/15 text-rose-500'
+                                          ? (isBkRefunded(bk) ? 'bg-teal-500/15 text-teal-600 dark:text-teal-400' : 'bg-rose-500/15 text-rose-500')
                                           : 'bg-amber-500/15 text-amber-500'
                                         }`}>
                                         {isFinalCleared
                                           ? t.clearedSettlementBadge
                                           : isCancelled
-                                            ? t.cancelledRefundBadge
+                                            ? getCancelledBadgeLabel(bk)
                                             : t.pendingSettlementBadge}
                                       </span>
                                     </div>
@@ -7174,7 +7331,9 @@ function AquaMarkApp() {
                                       {t.packingDateLabel}: <b>{bk.packingDate}</b> • {isFinalCleared
                                         ? <span className="text-emerald-500 font-bold">100% Paid (₹{(bk.totalSeedCost || 0).toLocaleString('en-IN')})</span>
                                         : isCancelled
-                                          ? <span className="text-rose-500 font-bold">Cancelled</span>
+                                          ? (isBkRefunded(bk)
+                                            ? <span className="text-emerald-600 dark:text-emerald-400 font-bold">{bk.cancelledBy === 'seller' ? 'Cancelled by Hatchery' : 'Cancelled by Admin'} • ₹{(Number(bk.refundDetails?.totalRefundedInr) || Number(bk.tokenAdvance) || 0).toLocaleString('en-IN')} Refund Initiated</span>
+                                            : <span className="text-rose-500 font-bold">Cancelled • Non-Refundable</span>)
                                           : <span>Balance: <b>₹{(bk.balanceAtPacking || 0).toLocaleString('en-IN')}</b></span>}
                                     </p>
                                   </div>
@@ -7204,7 +7363,9 @@ function AquaMarkApp() {
                                           {isFinalCleared
                                             ? <span className="text-emerald-500 font-bold">100% Full Paid (₹{(bk.totalSeedCost || 0).toLocaleString('en-IN')}) ✓</span>
                                             : isCancelled
-                                              ? <span className="text-rose-500 font-bold">Cancelled • Non-Refundable</span>
+                                              ? (isBkRefunded(bk)
+                                                ? <span className="text-emerald-600 dark:text-emerald-400 font-bold">{bk.cancelledBy === 'seller' ? 'Cancelled by Hatchery' : 'Cancelled by Admin'} • Amount ₹{(Number(bk.refundDetails?.totalRefundedInr) || Number(bk.tokenAdvance) || 0).toLocaleString('en-IN')} will be refunded to your original payment source</span>
+                                                : <span className="text-rose-500 font-bold">Cancelled • Non-Refundable</span>)
                                               : <span>Paid: <b>₹{(bk.tokenAdvance || 0).toLocaleString('en-IN')}</b> • Balance: <b>₹{(bk.balanceAtPacking || 0).toLocaleString('en-IN')}</b></span>}
                                           {' '}• <span className="text-teal-500 underline font-semibold">Tap here for full receipt & details</span>
                                         </p>
@@ -9534,9 +9695,9 @@ Please advise immediate treatment protocol.`;
                                   <div className="flex flex-wrap items-center gap-2">
                                     <span className="font-mono font-bold text-teal-500">{bk.bookingId}</span>
                                     <span className="font-mono text-[11px] bg-slate-500/10 px-2 py-0.5 rounded">UTR: {bk.paymentId}</span>
-                                    <span className={`font-bold px-2.5 py-0.5 rounded-full ${isCleared ? 'bg-emerald-500/15 text-emerald-500' : isCancelled ? 'bg-rose-500/15 text-rose-500' : 'bg-amber-500/15 text-amber-500'}`}>
+                                    <span className={`font-bold px-2.5 py-0.5 rounded-full ${isCleared ? 'bg-emerald-500/15 text-emerald-500' : isCancelled ? (isBkRefunded(bk) ? 'bg-teal-500/15 text-teal-500' : 'bg-rose-500/15 text-rose-500') : 'bg-amber-500/15 text-amber-500'}`}>
                                       {isCancelled
-                                        ? t.cancelledRefundBadge
+                                        ? getCancelledBadgeLabel(bk)
                                         : isCleared
                                           ? L(`2% Commission Credited: ₹${bk.settlement?.brokerBase2Pct || 0}`, `2% కమిషన్ జమ అయింది: ₹${bk.settlement?.brokerBase2Pct || 0}`)
                                           : L(`2% Commission Hold: ₹${bk.settlement?.brokerBase2Pct || 0}`, `2% కమిషన్ హోల్డ్: ₹${bk.settlement?.brokerBase2Pct || 0}`)}
@@ -10604,6 +10765,15 @@ Please advise immediate treatment protocol.`;
                             <CheckSquare className="w-3.5 h-3.5" /> {t.paymentReceivedBtn}
                           </button>
                         )}
+                        {!isCleared && bk.packingStatus !== 'CANCELLED' && (
+                          <button
+                            type="button"
+                            onClick={() => { setSellerCancelOrderModal(bk); setSellerCancelReason(''); setSellerCancelPauseBatch(true); }}
+                            className="bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 text-rose-500 text-xs font-bold px-3 py-1.5 rounded-xl cursor-pointer"
+                          >
+                            {L('Cancel Order', 'ఆర్డర్ రద్దు')}
+                          </button>
+                        )}
                         {isCleared && (
                           <span className="bg-emerald-500/15 text-emerald-500 text-xs font-bold px-2.5 py-1 rounded-full">Cleared ✓</span>
                         )}
@@ -10873,7 +11043,41 @@ Please advise immediate treatment protocol.`;
               <div className="flex justify-between py-1 border-b border-slate-300/20"><span>Quantity + Free Bonus:</span><b>{(inspectedBuyerBooking.quantity || 0).toLocaleString('en-IN')} + {(inspectedBuyerBooking.bonusSeeds || 0).toLocaleString('en-IN')} PL</b></div>
               <div className="flex justify-between py-1 border-b border-slate-300/20"><span>Packing Schedule:</span><b>{inspectedBuyerBooking.packingDate} ({inspectedBuyerBooking.packingTimeSlot})</b></div>
               <div className="flex justify-between py-1 border-b border-slate-300/20"><span>Advance Paid (5%):</span><b>₹{(inspectedBuyerBooking.tokenAdvance || 0).toLocaleString('en-IN')}</b></div>
-              <div className="flex justify-between py-1"><span>Settlement Status:</span><b className="text-emerald-500">{inspectedBuyerBooking.settlement?.status === 'BALANCE_CLEARED' ? `Balance Cleared (${inspectedBuyerBooking.clearedAt})` : (inspectedBuyerBooking.packingStatus === 'CANCELLED' || inspectedBuyerBooking.settlement?.status === 'CANCELLED_REFUNDED' || inspectedBuyerBooking.settlement?.status === 'CANCELLED_NON_REFUNDABLE') ? L('Cancelled (Non-Refundable)', 'క్యాన్సిల్ చేయబడింది (నాన్-రిఫండబుల్)') : `₹${(inspectedBuyerBooking.balanceAtPacking || 0).toLocaleString('en-IN')} Pending at Packing`}</b></div>
+              <div className="flex justify-between py-1">
+                <span>Settlement Status:</span>
+                <b className={isBkRefunded(inspectedBuyerBooking) ? 'text-teal-500' : (inspectedBuyerBooking.packingStatus === 'CANCELLED' ? 'text-rose-500' : 'text-emerald-500')}>
+                  {inspectedBuyerBooking.settlement?.status === 'BALANCE_CLEARED'
+                    ? `Balance Cleared (${inspectedBuyerBooking.clearedAt})`
+                    : (inspectedBuyerBooking.packingStatus === 'CANCELLED' || inspectedBuyerBooking.settlement?.status === 'CANCELLED_REFUNDED' || inspectedBuyerBooking.settlement?.status === 'CANCELLED_NON_REFUNDABLE')
+                      ? (isBkRefunded(inspectedBuyerBooking)
+                        ? (inspectedBuyerBooking.cancelledBy === 'seller'
+                          ? L('Cancelled by Hatchery • Amount Refunded', 'హ్యాచరీ రద్దు చేసింది • రిఫండ్ చేయబడింది')
+                          : L('Cancelled by Admin • Amount Refunded', 'అడ్మిన్ రద్దు చేశారు • రిఫండ్ చేయబడింది'))
+                        : L('Cancelled (Non-Refundable)', 'క్యాన్సిల్ చేయబడింది (నాన్-రిఫండబుల్)'))
+                      : `₹${(inspectedBuyerBooking.balanceAtPacking || 0).toLocaleString('en-IN')} Pending at Packing`}
+                </b>
+              </div>
+              {isBkRefunded(inspectedBuyerBooking) && (
+                <div className="mt-2 p-3 rounded-xl border border-emerald-500/35 bg-emerald-500/10 space-y-1 text-[11px]">
+                  <div className="font-extrabold text-emerald-600 dark:text-emerald-400 flex items-center justify-between">
+                    <span>✓ {inspectedBuyerBooking.cancelledBy === 'seller' ? 'Cancelled by Hatchery' : 'Cancelled by Admin'} • Refund Initiated</span>
+                    <span>₹{(Number(inspectedBuyerBooking.refundDetails?.totalRefundedInr) || Number(inspectedBuyerBooking.tokenAdvance) || 0).toLocaleString('en-IN')}</span>
+                  </div>
+                  <p className="opacity-85">
+                    {L('Amount will be credited back to your original payment source (UPI/Card/Bank).', 'మొత్తం మీ ఒరిజినల్ పేమెంట్ ఖాతాకు (UPI/Card/Bank) తిరిగి జమ అవుతుంది.')}
+                  </p>
+                  {Array.isArray(inspectedBuyerBooking.refundDetails?.refunds) && inspectedBuyerBooking.refundDetails.refunds.map((rf, idx) => (
+                    <div key={idx} className="font-mono text-[10px] opacity-80 break-all">
+                      Refund ID: <b>{rf.refundId}</b> {rf.speedProcessed ? `(${rf.speedProcessed})` : ''}
+                    </div>
+                  ))}
+                  {(inspectedBuyerBooking.refundDetails?.reason || inspectedBuyerBooking.cancelReason) && (
+                    <div className="text-[10px] opacity-75">
+                      Reason: <b>{inspectedBuyerBooking.refundDetails?.reason || inspectedBuyerBooking.cancelReason}</b>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
             {(() => {
               const bk = inspectedBuyerBooking;
@@ -11075,7 +11279,21 @@ Please advise immediate treatment protocol.`;
               <div className="flex justify-between py-1 border-b border-slate-300/20"><span>Logistics Mode:</span><b>{inspectedSellerOrder.includeTransport ? 'Oxygen Van Delivery (+₹1,500)' : 'Self Pickup'}</b></div>
               <div className="flex justify-between py-1 border-b border-slate-300/20"><span>Hatchery Rate:</span><b>₹{(inspectedSellerOrder.hatcheryFixedRate || 0).toFixed(2)} / seed</b></div>
               <div className="flex justify-between py-1 border-b border-slate-300/20"><span>Your Total Hatchery Value:</span><b className="text-emerald-500">₹{(inspectedSellerOrder.hatcheryFixedTotal || 0).toLocaleString('en-IN')}</b></div>
-              <div className="flex justify-between py-1"><span>Payment Status:</span><b>{inspectedSellerOrder.settlement?.status === 'BALANCE_CLEARED' ? `Payment Received (${inspectedSellerOrder.clearedAt})` : 'Awaiting Packing & Payment Received'}</b></div>
+              <div className="flex justify-between py-1">
+                <span>Payment Status:</span>
+                <b>
+                  {inspectedSellerOrder.settlement?.status === 'BALANCE_CLEARED'
+                    ? `Payment Received (${inspectedSellerOrder.clearedAt})`
+                    : inspectedSellerOrder.packingStatus === 'CANCELLED'
+                      ? (isBkRefunded(inspectedSellerOrder) ? 'Cancelled & Refunded to Buyer' : 'Cancelled (Non-Refundable)')
+                      : 'Awaiting Packing & Payment Received'}
+                </b>
+              </div>
+              {inspectedSellerOrder.sellerFeeSettlement && (
+                <div className="p-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 text-[11px]">
+                  <b>2% Cancellation Fee Settled:</b> ₹{inspectedSellerOrder.sellerFeeSettlement.amountInr?.toLocaleString('en-IN')} (<span className="font-mono">{inspectedSellerOrder.sellerFeeSettlement.paymentId}</span>)
+                </div>
+              )}
             </div>
             <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-300/20">
               <div className="flex items-center gap-2">
@@ -11096,11 +11314,111 @@ Please advise immediate treatment protocol.`;
                   <Send className="w-3.5 h-3.5" /> WhatsApp Farmer
                 </button>
               </div>
-              <button type="button" onClick={() => setInspectedSellerOrder(null)} className={`px-4 py-2 border rounded-xl text-xs font-bold cursor-pointer ${subCardBg}`}>{t.closeBtn}</button>
+              <div className="flex items-center gap-2">
+                {inspectedSellerOrder.settlement?.status !== 'BALANCE_CLEARED' && inspectedSellerOrder.packingStatus !== 'CANCELLED' && (
+                  <button
+                    type="button"
+                    onClick={() => { setSellerCancelOrderModal(inspectedSellerOrder); setSellerCancelReason(''); setSellerCancelPauseBatch(true); }}
+                    className="bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 text-rose-500 px-3 py-2 rounded-xl text-xs font-bold cursor-pointer"
+                  >
+                    {L('Cancel Order (Out of Stock)', 'ఆర్డర్ రద్దు చేయండి')}
+                  </button>
+                )}
+                <button type="button" onClick={() => setInspectedSellerOrder(null)} className={`px-4 py-2 border rounded-xl text-xs font-bold cursor-pointer ${subCardBg}`}>{t.closeBtn}</button>
+              </div>
             </div>
           </div>
         </div>
       )}
+
+      {/* SELLER CANCEL ORDER (PAY 2% AQUAMARK SHARE -> FULL BUYER REFUND) MODAL */}
+      {sellerCancelOrderModal && (() => {
+        const bk = sellerCancelOrderModal;
+        const fee2Pct = Math.max(1, Number(bk.settlement?.platform2Pct) || Math.round((Number(bk.totalSeedCost) || 0) * 0.02));
+        const buyerRefundAmt = Number(bk.tokenAdvance) || 0;
+        return (
+          <div
+            data-aqm-modal="true"
+            className="fixed inset-0 overscroll-contain bg-slate-950/80 backdrop-blur-xs z-[70] flex items-center justify-center p-4"
+            onClick={(e) => { if (e.target === e.currentTarget && !sellerCancelProcessing) setSellerCancelOrderModal(null); }}
+          >
+            <div className={`rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl max-h-[90vh] overflow-y-auto overscroll-contain border border-rose-500/40 space-y-4 ${cardBg}`}>
+              <div className="flex items-start justify-between gap-2 border-b border-slate-300/20 pb-3">
+                <div>
+                  <span className="text-[10px] font-extrabold uppercase text-rose-500">
+                    {L('Hatchery Order Cancellation & Buyer Refund', 'హ్యాచరీ ఆర్డర్ రద్దు & బయ్యర్ రిఫండ్')}
+                  </span>
+                  <h3 className="font-extrabold text-base mt-0.5">{bk.bookingId} • {bk.farmerName}</h3>
+                </div>
+                <button
+                  type="button"
+                  disabled={sellerCancelProcessing}
+                  onClick={() => setSellerCancelOrderModal(null)}
+                  className="opacity-60 hover:opacity-100 font-bold cursor-pointer p-1"
+                >✕</button>
+              </div>
+
+              <div className={`rounded-xl p-3.5 border text-xs space-y-2 ${subCardBg}`}>
+                <div className="flex justify-between"><span>Quantity:</span><b>{(bk.quantity || 0).toLocaleString('en-IN')} PL (Batch {bk.batch?.id})</b></div>
+                <div className="flex justify-between"><span>Total Booking Value:</span><b>₹{(bk.totalSeedCost || 0).toLocaleString('en-IN')}</b></div>
+                <div className="flex justify-between"><span>100% Refund to Buyer:</span><b className="text-emerald-500">₹{buyerRefundAmt.toLocaleString('en-IN')}</b></div>
+                <div className="flex justify-between pt-1.5 border-t border-slate-300/20">
+                  <span className="font-bold text-amber-600 dark:text-amber-400">AquaMark 2% Share (Payable by Hatchery):</span>
+                  <b className="text-amber-600 dark:text-amber-400 text-sm">₹{fee2Pct.toLocaleString('en-IN')}</b>
+                </div>
+              </div>
+
+              <div className="p-3 rounded-xl border border-teal-500/30 bg-teal-500/10 text-[11px] leading-relaxed">
+                <b>{L('How this works:', 'ఇది ఎలా పనిచేస్తుంది:')}</b>{' '}
+                {L(
+                  `Pay AquaMark's 2% platform share (₹${fee2Pct.toLocaleString('en-IN')}) via Razorpay. Immediately after payment, AquaMark automatically refunds 100% of the buyer's paid amount (₹${buyerRefundAmt.toLocaleString('en-IN')}) back to the farmer's original payment source.`,
+                  `మీరు AquaMark 2% ఫీజు (₹${fee2Pct.toLocaleString('en-IN')}) Razorpay ద్వారా చెల్లించిన వెంటనే, రైతు చెల్లించిన పూర్తి మొత్తం (₹${buyerRefundAmt.toLocaleString('en-IN')}) ఆటోమేటిక్‌గా రైతు ఖాతాకు రిఫండ్ అవుతుంది.`
+                )}
+              </div>
+
+              <div className="space-y-1.5 text-xs">
+                <label className="font-bold block">{L('Cancellation Reason (Required — shown to Buyer)', 'రద్దు కారణం (తప్పనిసరి — రైతుకు కనిపిస్తుంది)')}</label>
+                <textarea
+                  rows={2}
+                  value={sellerCancelReason}
+                  onChange={(e) => setSellerCancelReason(e.target.value)}
+                  placeholder={L('e.g. Seed stock unavailable / tank salinity issue', 'ఉదా: సీడ్ స్టాక్ అందుబాటులో లేదు')}
+                  className={`w-full border rounded-xl px-3 py-2 text-xs resize-none ${inputCls}`}
+                />
+              </div>
+
+              <label className="flex items-center gap-2 text-xs font-semibold cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={sellerCancelPauseBatch}
+                  onChange={(e) => setSellerCancelPauseBatch(e.target.checked)}
+                  className="accent-teal-600 w-4 h-4 rounded"
+                />
+                <span>{L('Also pause this batch so no new buyers book out-of-stock seed', 'కొత్త బుకింగ్స్ రాకుండా ఈ బ్యాచ్‌ను Pause చేయండి')}</span>
+              </label>
+
+              <div className="grid grid-cols-2 gap-2 pt-1 text-xs">
+                <button
+                  type="button"
+                  disabled={sellerCancelProcessing}
+                  onClick={() => setSellerCancelOrderModal(null)}
+                  className={`py-2.5 rounded-xl border font-bold cursor-pointer ${subCardBg}`}
+                >
+                  {L('Keep Order', 'రద్దు వద్దు')}
+                </button>
+                <button
+                  type="button"
+                  disabled={sellerCancelProcessing || !sellerCancelReason.trim()}
+                  onClick={handleSellerCancelWithFee}
+                  className="bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white py-2.5 rounded-xl font-extrabold cursor-pointer"
+                >
+                  {sellerCancelProcessing ? L('Processing...', 'ప్రాసెస్ అవుతోంది...') : L(`Pay ₹${fee2Pct.toLocaleString('en-IN')} & Cancel`, `₹${fee2Pct.toLocaleString('en-IN')} చెల్లించి రద్దు`)}
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* BROKER TRANSACTION AUDIT MODAL */}
       {selectedBrokerTx && (

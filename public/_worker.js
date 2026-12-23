@@ -586,6 +586,178 @@ export default {
             }
         }
 
+        // 0B-3. SELLER-FUNDED CANCEL & FULL BUYER REFUND (POST /api/seller-cancel-refund)
+        // 1) Verifies Seller's signed session token
+        // 2) Verifies Seller paid AquaMark's 2% share via Razorpay (auto-captures if authorized)
+        // 3) Automatically triggers 100% full refund of Buyer's payment(s) via Razorpay!
+        if (url.pathname === "/api/seller-cancel-refund" && request.method === "POST") {
+            try {
+                const sessionToken = request.headers.get("X-Session-Token") || "";
+                const session = await verifySignedSession(env, sessionToken);
+                if (!session || session.role !== "seller") {
+                    return withSecurityHeaders(
+                        Response.json({ ok: false, error: "Seller session expired or unauthorized. Please re-login." }, { status: 401 })
+                    );
+                }
+
+                const keyId = env.VITE_RAZORPAY_KEY_ID || env.RAZORPAY_KEY_ID;
+                const keySecret = env.RAZORPAY_KEY_SECRET;
+                if (!keyId || !keySecret) {
+                    return withSecurityHeaders(
+                        Response.json({ ok: false, error: "Server Razorpay credentials not configured." }, { status: 503 })
+                    );
+                }
+
+                const body = await request.json();
+                const bookingId = String(body?.bookingId || "").slice(0, 64);
+                const sellerFeePaymentId = String(body?.sellerFeePaymentId || "").trim();
+                const expectedFeeInr = Math.max(0, Math.round(Number(body?.expectedFeeInr) || 0));
+                const reason = String(body?.reason || "Cancelled by Hatchery (Out of Stock)").slice(0, 200);
+                const rawBuyerIds = Array.isArray(body?.buyerPaymentIds) ? body.buyerPaymentIds : [];
+
+                if (!/^pay_[A-Za-z0-9]+$/.test(sellerFeePaymentId)) {
+                    return withSecurityHeaders(
+                        Response.json({ ok: false, error: "Invalid Seller 2% fee Razorpay Payment ID." }, { status: 400 })
+                    );
+                }
+
+                const basicAuth = btoa(`${keyId}:${keySecret}`);
+
+                // Step 1: Verify & capture Seller's 2% fee payment on Razorpay
+                const feeRes = await fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(sellerFeePaymentId)}`, {
+                    method: "GET",
+                    headers: { Authorization: `Basic ${basicAuth}` },
+                });
+                if (!feeRes.ok) {
+                    return withSecurityHeaders(
+                        Response.json({ ok: false, error: `Could not verify Seller 2% fee payment (${feeRes.status}).` }, { status: 402 })
+                    );
+                }
+                const feeData = await feeRes.json();
+                if (!["captured", "authorized"].includes(feeData.status)) {
+                    return withSecurityHeaders(
+                        Response.json({ ok: false, error: `Seller 2% fee payment not completed (status: ${feeData.status}).` }, { status: 402 })
+                    );
+                }
+                const expectedFeePaise = expectedFeeInr * 100;
+                if (expectedFeePaise > 0 && Number(feeData.amount || 0) + 100 < expectedFeePaise) {
+                    return withSecurityHeaders(
+                        Response.json({ ok: false, error: `Seller fee amount mismatch! Paid ₹${((feeData.amount || 0) / 100).toFixed(2)} vs required ₹${expectedFeeInr}.` }, { status: 402 })
+                    );
+                }
+                if (feeData.status === "authorized" && Number(feeData.amount) > 0) {
+                    await fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(sellerFeePaymentId)}/capture`, {
+                        method: "POST",
+                        headers: { Authorization: `Basic ${basicAuth}`, "Content-Type": "application/json" },
+                        body: JSON.stringify({ amount: feeData.amount, currency: feeData.currency || "INR" }),
+                    }).catch(() => { });
+                }
+
+                // Step 2: Refund Buyer's payment(s) 100% via Razorpay
+                const validBuyerPids = [...new Set(
+                    rawBuyerIds.map((x) => String(x || "").trim()).filter((pid) => /^pay_[A-Za-z0-9]+$/.test(pid))
+                )];
+                const refunds = [];
+                let totalRefundedPaise = 0;
+
+                for (const pid of validBuyerPids) {
+                    let refundablePaise = 0;
+                    const payCheckRes = await fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(pid)}`, {
+                        method: "GET",
+                        headers: { Authorization: `Basic ${basicAuth}` },
+                    });
+                    if (payCheckRes.ok) {
+                        const payInfo = await payCheckRes.json().catch(() => ({}));
+                        const totalPaise = Number(payInfo.amount || 0);
+                        const alreadyRefPaise = Number(payInfo.amount_refunded || 0);
+                        refundablePaise = Math.max(0, totalPaise - alreadyRefPaise);
+
+                        if (payInfo.status === "refunded" || (totalPaise > 0 && refundablePaise === 0)) {
+                            refunds.push({
+                                paymentId: pid,
+                                refundId: "ALREADY_REFUNDED",
+                                amountInr: Math.round(((alreadyRefPaise || totalPaise) / 100) * 100) / 100,
+                                status: "processed",
+                                speedProcessed: "already_refunded",
+                            });
+                            totalRefundedPaise += (alreadyRefPaise || totalPaise);
+                            continue;
+                        }
+                        if (payInfo.status === "authorized" && totalPaise > 0) {
+                            await fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(pid)}/capture`, {
+                                method: "POST",
+                                headers: { Authorization: `Basic ${basicAuth}`, "Content-Type": "application/json" },
+                                body: JSON.stringify({ amount: totalPaise, currency: payInfo.currency || "INR" }),
+                            }).catch(() => { });
+                        }
+                    }
+
+                    const basePayload = {
+                        ...(refundablePaise > 0 ? { amount: refundablePaise } : {}),
+                        notes: {
+                            booking_id: bookingId,
+                            reason,
+                            seller_fee_payment_id: sellerFeePaymentId,
+                            initiated_by: "Hatchery Owner Cancel (2% Fee Paid)",
+                        },
+                    };
+                    const callRefund = async (payloadObj) => {
+                        const res = await fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(pid)}/refund`, {
+                            method: "POST",
+                            headers: { Authorization: `Basic ${basicAuth}`, "Content-Type": "application/json" },
+                            body: JSON.stringify(payloadObj),
+                        });
+                        const data = await res.json().catch(() => ({}));
+                        return { res, data };
+                    };
+
+                    let { res: rzpRes, data: rzpData } = await callRefund({ ...basePayload, speed: "optimum" });
+                    if (!rzpRes.ok && rzpRes.status === 400) {
+                        ({ res: rzpRes, data: rzpData } = await callRefund({ ...basePayload, speed: "normal" }));
+                    }
+                    if (!rzpRes.ok && rzpRes.status === 400) {
+                        ({ res: rzpRes, data: rzpData } = await callRefund(refundablePaise > 0 ? { amount: refundablePaise } : {}));
+                    }
+
+                    if (!rzpRes.ok) {
+                        const errDesc = rzpData?.error?.description || rzpData?.error?.reason || `Buyer refund failed (HTTP ${rzpRes.status})`;
+                        return withSecurityHeaders(
+                            Response.json({
+                                ok: false,
+                                error: `Seller fee paid (${sellerFeePaymentId}), but Buyer refund failed for ${pid}: ${errDesc}. Please contact Admin.`,
+                                sellerFeePaymentId,
+                            }, { status: 402 })
+                        );
+                    }
+
+                    const amtPaise = Number(rzpData.amount || refundablePaise || 0);
+                    totalRefundedPaise += amtPaise;
+                    refunds.push({
+                        paymentId: pid,
+                        refundId: rzpData.id || `rfnd_${Date.now()}`,
+                        amountInr: Math.round((amtPaise / 100) * 100) / 100,
+                        status: rzpData.status || "processed",
+                        speedProcessed: rzpData.speed_processed || "normal",
+                    });
+                }
+
+                return withSecurityHeaders(
+                    Response.json({
+                        ok: true,
+                        bookingId,
+                        sellerFeePaymentId,
+                        sellerFeeInr: Math.round(((feeData.amount || expectedFeePaise) / 100) * 100) / 100,
+                        refunds,
+                        totalRefundedInr: Math.round((totalRefundedPaise / 100) * 100) / 100,
+                    })
+                );
+            } catch (err) {
+                return withSecurityHeaders(
+                    Response.json({ ok: false, error: err?.message || "Seller cancel refund error" }, { status: 500 })
+                );
+            }
+        }
+
         // 0C. SIGNED HMAC-SHA256 SESSION TOKEN ISSUER (POST /api/session-sign)
         if (url.pathname === "/api/session-sign" && request.method === "POST") {
             try {
