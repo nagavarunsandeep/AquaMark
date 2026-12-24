@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
   ShieldCheck, Lock, Unlock, Calculator, CheckCircle2, MapPin, FileText, Wallet, Users, Send, Printer, Camera, Globe, LogOut, Smartphone, UserCheck, Landmark, Clock, CheckSquare, ShoppingBag, Building2, Star, Search, AlertTriangle, Package, Edit3, Check, ChevronRight, Layers, Trash2, ArrowUpDown, Scale, FileCheck2, Upload, PlusCircle, Heart, Truck, TrendingUp, Eye, EyeOff, CreditCard, QrCode, MessageSquare, BarChart3, Calendar, Droplets, Receipt, Monitor, Moon, Sun, X,
-  XCircle, ClipboardList, Gauge, Video, ExternalLink, FolderOpen, Maximize2, RefreshCw, Share2, PauseCircle, PlayCircle, Sparkles, ShieldAlert, KeyRound, Activity, Navigation, Thermometer, Bell, Phone, ScanLine, ShoppingCart, Download, Volume2, VolumeX, Zap, RotateCcw, Target, Timer, PhoneCall, Megaphone, CloudSun, Sliders, ArrowUp, WifiOff, StickyNote, Plus, Minus, Copy, Mail
+  XCircle, ClipboardList, Gauge, Video, ExternalLink, FolderOpen, Maximize2, RefreshCw, Share2, PauseCircle, PlayCircle, Sparkles, ShieldAlert, KeyRound, Activity, Navigation, Thermometer, Bell, Phone, ScanLine, ShoppingCart, Download, Volume2, VolumeX, Zap, RotateCcw, Target, Timer, PhoneCall, Megaphone, CloudSun, Sliders, ArrowLeft, ArrowUp, WifiOff, StickyNote, Plus, Minus, Copy, Mail
 } from 'lucide-react';
 import { supabase } from './supabaseClient';
 
@@ -1878,21 +1878,104 @@ function AquaMarkApp() {
   const [videoRequestForm, setVideoRequestForm] = useState({ name: '', whatsapp: '', note: '' });
   const [showSellerVideoModal, setShowSellerVideoModal] = useState(false);
   const [gatePassBooking, setGatePassBooking] = useState(null);
-  // Live Multi-Zone Daily Market Rates (Auto-fetched from /api/live-market-rates + Supabase Admin Override)
-  const DEFAULT_MARKET_ZONES = {
-    ap_bhimavaram: { id: 'ap_bhimavaram', name: 'Andhra (Bhimavaram)', state: 'Andhra Pradesh', rates: { '20': 610, '30': 510, '40': 450, '50': 405, '60': 370, '70': 340, '80': 310, '90': 290, '100': 280 } },
-    ap_nellore: { id: 'ap_nellore', name: 'Andhra (Nellore)', state: 'Andhra Pradesh', rates: { '20': 615, '30': 515, '40': 455, '50': 410, '60': 375, '70': 345, '80': 315, '90': 295, '100': 285 } },
-    ap_kakinada: { id: 'ap_kakinada', name: 'Andhra (Kakinada)', state: 'Andhra Pradesh', rates: { '20': 605, '30': 505, '40': 445, '50': 400, '60': 365, '70': 335, '80': 305, '90': 285, '100': 275 } },
-    tn_chennai: { id: 'tn_chennai', name: 'Tamil Nadu (Chennai)', state: 'Tamil Nadu', rates: { '20': 620, '30': 520, '40': 460, '50': 415, '60': 380, '70': 350, '80': 320, '90': 300, '100': 290 } },
-    od_balasore: { id: 'od_balasore', name: 'Odisha (Balasore)', state: 'Odisha', rates: { '20': 595, '30': 495, '40': 435, '50': 390, '60': 355, '70': 325, '80': 295, '90': 275, '100': 265 } },
-    gj_surat: { id: 'gj_surat', name: 'Gujarat (Surat)', state: 'Gujarat', rates: { '20': 600, '30': 500, '40': 440, '50': 395, '60': 360, '70': 330, '80': 300, '90': 280, '100': 270 } },
-    wb_contai: { id: 'wb_contai', name: 'West Bengal (Contai)', state: 'West Bengal', rates: { '20': 595, '30': 495, '40': 435, '50': 390, '60': 355, '70': 325, '80': 295, '90': 275, '100': 265 } }
+  // Live Multi-Species & Multi-City Daily Market Rates (Multi-Source Daily Feed + Admin Override)
+  const MARKET_SPECIES_LIST = [
+    { id: 'vannamei', label: 'Vannamei Shrimp', labelTe: 'వనామీ రొయ్యలు', unitType: 'count', keys: ['20', '25', '30', '40', '50', '60', '70', '80', '90', '100'], tickerKeys: ['30', '40', '50', '60'] },
+    { id: 'black_tiger', label: 'Black Tiger', labelTe: 'బ్లాక్ టైగర్', unitType: 'count', keys: ['10', '15', '20', '25', '30', '40', '50', '60'], tickerKeys: ['20', '30', '50', '60'] },
+    { id: 'roopchand', label: 'Roopchand', labelTe: 'రూప్‌చంద్', unitType: 'size', keys: ['500g+', '800g+', '1kg+', '1.5kg+'], tickerKeys: ['500g+', '800g+', '1kg+', '1.5kg+'] },
+    { id: 'pangasius', label: 'Pangasius', labelTe: 'పంగాసియస్', unitType: 'size', keys: ['700g+', '1kg+', '1.5kg+', '2kg+'], tickerKeys: ['700g+', '1kg+', '1.5kg+', '2kg+'] },
+    { id: 'rohu', label: 'Rohu', labelTe: 'రోహు (శీలావతి)', unitType: 'size', keys: ['1kg+', '1.5kg+', '2kg+', '3kg+'], tickerKeys: ['1kg+', '1.5kg+', '2kg+', '3kg+'] },
+    { id: 'catla', label: 'Catla', labelTe: 'కట్ల (బొచ్చె)', unitType: 'size', keys: ['1.5kg+', '2kg+', '3kg+', '4kg+'], tickerKeys: ['1.5kg+', '2kg+', '3kg+', '4kg+'] },
+  ];
+
+  const DEFAULT_MARKET_CITY_META = [
+    { id: 'ap_bhimavaram', name: 'Bhimavaram (AP)', state: 'Andhra Pradesh' },
+    { id: 'ap_nellore', name: 'Nellore (AP)', state: 'Andhra Pradesh' },
+    { id: 'ap_kakinada', name: 'Kakinada (AP)', state: 'Andhra Pradesh' },
+    { id: 'ap_amalapuram', name: 'Amalapuram (AP)', state: 'Andhra Pradesh' },
+    { id: 'ap_ongole', name: 'Ongole (AP)', state: 'Andhra Pradesh' },
+    { id: 'ap_vijayawada', name: 'Vijayawada / Kaikaluru (AP)', state: 'Andhra Pradesh' },
+    { id: 'tn_chennai', name: 'Chennai / Cuddalore (TN)', state: 'Tamil Nadu' },
+    { id: 'od_balasore', name: 'Balasore (Odisha)', state: 'Odisha' },
+    { id: 'gj_surat', name: 'Surat / Navsari (Gujarat)', state: 'Gujarat' },
+    { id: 'wb_contai', name: 'Contai (West Bengal)', state: 'West Bengal' },
+  ];
+
+  const buildDefaultZones = (baseRates, deltas) => {
+    const out = {};
+    DEFAULT_MARKET_CITY_META.forEach((c) => {
+      const d = deltas[c.id] || 0;
+      const rates = {};
+      Object.entries(baseRates).forEach(([k, v]) => { rates[k] = Math.max(50, Math.round(v + d)); });
+      out[c.id] = { id: c.id, name: c.name, state: c.state, rates };
+    });
+    return out;
   };
-  const [marketRatesData, setMarketRatesData] = useState(() => safeLoadStorage('aqm_live_market_rates', {
+
+  const DEFAULT_ALL_SPECIES = {
+    vannamei: {
+      id: 'vannamei', label: 'Vannamei Shrimp', unitType: 'count',
+      keys: ['20', '25', '30', '40', '50', '60', '70', '80', '90', '100'],
+      zones: buildDefaultZones(
+        { '20': 610, '25': 540, '30': 510, '40': 470, '50': 420, '60': 375, '70': 345, '80': 310, '90': 290, '100': 280 },
+        { ap_bhimavaram: 0, ap_nellore: 5, ap_kakinada: -5, ap_amalapuram: -3, ap_ongole: 2, ap_vijayawada: -2, tn_chennai: 10, od_balasore: -15, gj_surat: -10, wb_contai: -15 }
+      ),
+    },
+    black_tiger: {
+      id: 'black_tiger', label: 'Black Tiger', unitType: 'count',
+      keys: ['10', '15', '20', '25', '30', '40', '50', '60'],
+      zones: buildDefaultZones(
+        { '10': 980, '15': 840, '20': 720, '25': 620, '30': 540, '40': 430, '50': 350, '60': 320 },
+        { ap_bhimavaram: 0, ap_nellore: 10, ap_kakinada: -5, ap_amalapuram: -5, ap_ongole: 5, ap_vijayawada: 0, tn_chennai: 15, od_balasore: -20, gj_surat: -15, wb_contai: -10 }
+      ),
+    },
+    roopchand: {
+      id: 'roopchand', label: 'Roopchand', unitType: 'size',
+      keys: ['500g+', '800g+', '1kg+', '1.5kg+'],
+      zones: buildDefaultZones(
+        { '500g+': 115, '800g+': 120, '1kg+': 121, '1.5kg+': 123 },
+        { ap_bhimavaram: 0, ap_nellore: 5, ap_kakinada: -2, ap_amalapuram: -1, ap_ongole: 4, ap_vijayawada: 2, tn_chennai: 10, od_balasore: -5, gj_surat: 5, wb_contai: 8 }
+      ),
+    },
+    pangasius: {
+      id: 'pangasius', label: 'Pangasius', unitType: 'size',
+      keys: ['700g+', '1kg+', '1.5kg+', '2kg+'],
+      zones: buildDefaultZones(
+        { '700g+': 86, '1kg+': 89, '1.5kg+': 94, '2kg+': 98 },
+        { ap_bhimavaram: 0, ap_nellore: 4, ap_kakinada: -2, ap_amalapuram: -2, ap_ongole: 3, ap_vijayawada: 1, tn_chennai: 8, od_balasore: -4, gj_surat: 6, wb_contai: 5 }
+      ),
+    },
+    rohu: {
+      id: 'rohu', label: 'Rohu', unitType: 'size',
+      keys: ['1kg+', '1.5kg+', '2kg+', '3kg+'],
+      zones: buildDefaultZones(
+        { '1kg+': 126, '1.5kg+': 136, '2kg+': 148, '3kg+': 168 },
+        { ap_bhimavaram: 0, ap_nellore: 5, ap_kakinada: -3, ap_amalapuram: -2, ap_ongole: 4, ap_vijayawada: 3, tn_chennai: 12, od_balasore: -5, gj_surat: 10, wb_contai: 15 }
+      ),
+    },
+    catla: {
+      id: 'catla', label: 'Catla', unitType: 'size',
+      keys: ['1.5kg+', '2kg+', '3kg+', '4kg+'],
+      zones: buildDefaultZones(
+        { '1.5kg+': 142, '2kg+': 158, '3kg+': 180, '4kg+': 205 },
+        { ap_bhimavaram: 0, ap_nellore: 5, ap_kakinada: -3, ap_amalapuram: -2, ap_ongole: 4, ap_vijayawada: 3, tn_chennai: 10, od_balasore: -5, gj_surat: 8, wb_contai: 18 }
+      ),
+    },
+  };
+  const DEFAULT_MARKET_ZONES = DEFAULT_ALL_SPECIES.vannamei.zones;
+
+  const [selectedMarketSpecies, setSelectedMarketSpecies] = useState(() => {
+    try {
+      const saved = localStorage.getItem('aqm_market_species');
+      return saved && DEFAULT_ALL_SPECIES[saved] ? saved : 'vannamei';
+    } catch { return 'vannamei'; }
+  });
+  const [marketRatesData, setMarketRatesData] = useState(() => safeLoadStorage('aqm_live_market_rates_v2', {
     updatedDate: new Date().toISOString().slice(0, 10),
-    source: 'Live Daily Feed',
+    source: 'Live Daily Multi-Source Feed',
     liveSynced: false,
-    zones: DEFAULT_MARKET_ZONES
+    zones: DEFAULT_MARKET_ZONES,
+    allSpecies: DEFAULT_ALL_SPECIES,
   }));
   const [selectedMarketZone, setSelectedMarketZone] = useState(() => {
     try { return localStorage.getItem('aqm_market_zone') || 'ap_bhimavaram'; } catch { return 'ap_bhimavaram'; }
@@ -1902,30 +1985,61 @@ function AquaMarkApp() {
   const [isRefreshingRates, setIsRefreshingRates] = useState(false);
   const [adminMarketRatesOverride, setAdminMarketRatesOverride] = useState(null);
 
-  const effectiveMarketZones = (adminMarketRatesOverride?.zones && Object.keys(adminMarketRatesOverride.zones).length > 0)
+  const activeSpeciesMeta = MARKET_SPECIES_LIST.find((sp) => sp.id === selectedMarketSpecies) || MARKET_SPECIES_LIST[0];
+  const activeSpeciesBundle = marketRatesData?.allSpecies?.[selectedMarketSpecies] || DEFAULT_ALL_SPECIES[selectedMarketSpecies] || DEFAULT_ALL_SPECIES.vannamei;
+  const effectiveMarketZones = (selectedMarketSpecies === 'vannamei' && adminMarketRatesOverride?.zones && Object.keys(adminMarketRatesOverride.zones).length > 0)
     ? adminMarketRatesOverride.zones
-    : (marketRatesData?.zones || DEFAULT_MARKET_ZONES);
-  const activeMarketZone = effectiveMarketZones[selectedMarketZone] || effectiveMarketZones.ap_bhimavaram || DEFAULT_MARKET_ZONES.ap_bhimavaram;
+    : (activeSpeciesBundle?.zones || DEFAULT_ALL_SPECIES[selectedMarketSpecies]?.zones || DEFAULT_MARKET_ZONES);
+  const activeMarketZone = effectiveMarketZones[selectedMarketZone] || effectiveMarketZones.ap_bhimavaram || Object.values(effectiveMarketZones)[0] || DEFAULT_MARKET_ZONES.ap_bhimavaram;
   const activeMarketUpdatedDate = adminMarketRatesOverride?.updatedDate || marketRatesData?.updatedDate || new Date().toISOString().slice(0, 10);
-  const activeMarketSource = adminMarketRatesOverride?.source || marketRatesData?.source || 'Live Daily Feed';
+  const activeMarketSource = adminMarketRatesOverride?.source || marketRatesData?.source || 'Live Daily Multi-Source Feed';
+  const activeMarketKeys = activeSpeciesBundle?.keys || activeSpeciesMeta.keys;
 
-  const fetchLiveMarketRates = async (forceRefresh = false) => {
+  const fetchLiveMarketRates = async (forceRefresh = false, speciesOverride = null) => {
+    const sp = speciesOverride || selectedMarketSpecies || 'vannamei';
     setIsRefreshingRates(true);
     try {
-      const res = await fetch(`/api/live-market-rates${forceRefresh ? '?refresh=1' : ''}`);
+      const qs = new URLSearchParams({ species: sp });
+      if (forceRefresh) qs.set('refresh', '1');
+      const res = await fetch(`/api/live-market-rates?${qs.toString()}`);
       if (res.ok) {
         const data = await res.json();
-        if (data?.ok && data?.zones) {
-          setMarketRatesData(data);
-          try { localStorage.setItem('aqm_live_market_rates', JSON.stringify(data)); } catch { }
+        if (data?.ok && (data?.allSpecies || data?.zones)) {
+          setMarketRatesData((prev) => {
+            const merged = {
+              ...prev,
+              ...data,
+              allSpecies: {
+                ...DEFAULT_ALL_SPECIES,
+                ...(prev?.allSpecies || {}),
+                ...(data?.allSpecies || {}),
+              },
+            };
+            try { localStorage.setItem('aqm_live_market_rates_v2', JSON.stringify(merged)); } catch { }
+            return merged;
+          });
         }
       }
     } catch { /* offline fallback already loaded */ }
     finally { setIsRefreshingRates(false); }
   };
 
+  const handleSelectMarketSpecies = (spId) => {
+    const nextSp = DEFAULT_ALL_SPECIES[spId] ? spId : 'vannamei';
+    setSelectedMarketSpecies(nextSp);
+    try { localStorage.setItem('aqm_market_species', nextSp); } catch { }
+    const spMeta = MARKET_SPECIES_LIST.find((m) => m.id === nextSp) || MARKET_SPECIES_LIST[0];
+    const defaultKey = spMeta.unitType === 'count' ? (spMeta.keys.includes('30') ? '30' : spMeta.keys[0]) : spMeta.keys[0];
+    setRateModalCalc((prev) => ({
+      ...prev,
+      mode: spMeta.unitType === 'size' ? 'kg' : prev.mode,
+      count: defaultKey,
+    }));
+    fetchLiveMarketRates(false, nextSp);
+  };
+
   useEffect(() => {
-    fetchLiveMarketRates(false);
+    fetchLiveMarketRates(false, selectedMarketSpecies);
   }, []);
 
   useEffect(() => {
@@ -2215,7 +2329,110 @@ function AquaMarkApp() {
   const [tankVideos, setTankVideos] = useState([]);
   const [gpsLocation, setGpsLocation] = useState('');
 
-  // Keep live navigation/modal state in ref for Android PWA Hardware Back Button
+  // =========================================================================
+  // NATIVE ANDROID-STYLE APP NAVIGATION ENGINE (MOBILE PWA + LAPTOP BROWSER)
+  // Supports: Step-by-step Back Stack, Forward Navigation, Escape Key, URL Hash,
+  // Complete 29-Modal Stack, & Double-Back-to-Exit on Portal Home
+  // =========================================================================
+  const pageStackRef = useRef([]);
+  const lastRouteKeyRef = useRef('');
+  const isPopNavRef = useRef(false);
+  const modalPushedRef = useRef(false);
+
+  const getCurrentRouteInfo = () => {
+    if (!currentUser) return { key: 'auth', label: L('Sign In', 'లాగిన్'), isHome: true };
+    if (currentUser.role === 'buyer') {
+      const tabLabels = {
+        marketplace: L('Marketplace', 'మార్కెట్‌ప్లేస్'),
+        bookings: L('My Bookings', 'నా బుకింగ్స్'),
+        ponds: L('My Ponds & Feed Log', 'నా చెరువులు & ఫీడ్ లాగ్'),
+        calculator: L('Harvest & Profit Estimator', 'దిగుబడి & లాభం కాలిక్యులేటర్'),
+        waterlab: L('Water, Salinity & Disease Lab', 'నీరు & వ్యాధి ల్యాబ్'),
+        protocol: L('DOC 1–110 Feeding Protocol', 'DOC 1–110 ఫీడింగ్ ప్రోటోకాల్'),
+      };
+      return {
+        key: `buyer:${buyerTab}`,
+        label: tabLabels[buyerTab] || buyerTab,
+        isHome: buyerTab === 'marketplace',
+      };
+    }
+    if (currentUser.role === 'seller') {
+      if (isEditingSellerProfile) return { key: 'seller:profile', label: L('Hatchery Profile', 'హేచరీ ప్రొఫైల్'), isHome: false };
+      if (showPublishBatchForm) return { key: 'seller:publish', label: L('Publish Seed Batch', 'కొత్త సీడ్ బ్యాచ్'), isHome: false };
+      if (showActiveBatches) return { key: 'seller:batches', label: L('Active Seed Batches', 'యాక్టివ్ సీడ్ బ్యాచ్‌లు'), isHome: false };
+      if (showSellerDispatchTools) return { key: 'seller:dispatch', label: L('Dispatch & QR Tools', 'డిస్పాచ్ & QR టూల్స్'), isHome: false };
+      return { key: 'seller:home', label: L('Hatchery Dashboard', 'హేచరీ డాష్‌బోర్డ్'), isHome: true };
+    }
+    if (currentUser.role === 'mediator') {
+      if (isEditingBrokerBank) return { key: 'mediator:bank', label: L('Bank & Payout Details', 'బ్యాంక్ & పేఅవుట్'), isHome: false };
+      if (showBrokerMarginCalc) return { key: 'mediator:margin', label: L('Margin Calculator', 'మార్జిన్ కాలిక్యులేటర్'), isHome: false };
+      if (showBrokerFarmerLock) return { key: 'mediator:farmers', label: L('Farmer Directory', 'రైతుల జాబితా'), isHome: false };
+      if (showBrokerHatcheries) return { key: 'mediator:hatcheries', label: L('Live Hatcheries', 'లైవ్ హేచరీలు'), isHome: false };
+      if (showBrokerBookings) return { key: 'mediator:bookings', label: L('Mediator Bookings', 'మీడియేటర్ బుకింగ్స్'), isHome: false };
+      return { key: 'mediator:home', label: L('Mediator Dashboard', 'మీడియేటర్ డాష్‌బోర్డ్'), isHome: true };
+    }
+    return { key: 'home', label: 'AquaMark', isHome: true };
+  };
+
+  const applyAppRouteKey = (routeKey) => {
+    if (!routeKey) return;
+    if (routeKey.startsWith('buyer:')) {
+      const tab = routeKey.slice('buyer:'.length) || 'marketplace';
+      setBuyerTab(tab);
+      return;
+    }
+    if (routeKey.startsWith('seller:')) {
+      const sec = routeKey.slice('seller:'.length);
+      setShowActiveBatches(sec === 'batches');
+      setShowPublishBatchForm(sec === 'publish');
+      setShowSellerDispatchTools(sec === 'dispatch');
+      setIsEditingSellerProfile(sec === 'profile');
+      return;
+    }
+    if (routeKey.startsWith('mediator:')) {
+      const sec = routeKey.slice('mediator:'.length);
+      setShowBrokerBookings(sec === 'bookings');
+      setShowBrokerHatcheries(sec === 'hatcheries');
+      setShowBrokerFarmerLock(sec === 'farmers');
+      setShowBrokerMarginCalc(sec === 'margin');
+      setIsEditingBrokerBank(sec === 'bank');
+    }
+  };
+
+  const hasAnyOpenModalNow = Boolean(
+    activePolicyPage ||
+    sellerCancelOrderModal ||
+    cancelConfirmBooking ||
+    fullScreenMedia ||
+    razorpayModal ||
+    selectedNotifDetail ||
+    showNotifPanel ||
+    selectedBatch ||
+    payRemainingBooking ||
+    inspectedBatch ||
+    inspectedBuyerBooking ||
+    inspectedSellerOrder ||
+    gatePassBooking ||
+    statusModalBooking ||
+    crateQrBatch ||
+    googleMapsModalBatch ||
+    showMarketRatesModal ||
+    videoRequestTargetBatch ||
+    showSellerVideoModal ||
+    showCompareModal ||
+    showBulkCartModal ||
+    showBasicEditProfileModal ||
+    showDeleteAccountModal ||
+    showSellerDepositModal ||
+    survivalModalBooking ||
+    sellerTxModal ||
+    brokerTxListModal ||
+    selectedBrokerTx ||
+    activeInvoice ||
+    showSellerScanQrModal
+  );
+
+  // Keep live navigation/modal state in ref for Android Back, Laptop Back/Forward, & Escape Key
   navStateRef.current = {
     currentUser,
     buyerTab,
@@ -2228,37 +2445,16 @@ function AquaMarkApp() {
     showBrokerFarmerLock,
     showBrokerMarginCalc,
     isEditingBrokerBank,
-    hasOpenModal: Boolean(
-      cancelConfirmBooking ||
-      fullScreenMedia ||
-      showNotifPanel ||
-      selectedBatch ||
-      inspectedBatch ||
-      inspectedBuyerBooking ||
-      inspectedSellerOrder ||
-      payRemainingBooking ||
-      gatePassBooking ||
-      statusModalBooking ||
-      crateQrBatch ||
-      googleMapsModalBatch ||
-      showMarketRatesModal ||
-      videoRequestTargetBatch ||
-      showSellerVideoModal ||
-      showCompareModal ||
-      showBulkCartModal ||
-      showBasicEditProfileModal ||
-      showDeleteAccountModal ||
-      sellerTxModal ||
-      brokerTxListModal ||
-      selectedBrokerTx ||
-      activeInvoice ||
-      razorpayModal ||
-      showSellerScanQrModal
-    ),
+    routeInfo: getCurrentRouteInfo(),
+    applyAppRouteKey,
+    hasOpenModal: hasAnyOpenModalNow,
     closeTopModal: () => {
-      if (cancelConfirmBooking) return setCancelConfirmBooking(null);
       if (fullScreenMedia) return setFullScreenMedia(null);
       if (razorpayModal) return setRazorpayModal(null);
+      if (selectedNotifDetail) return setSelectedNotifDetail(null);
+      if (sellerCancelOrderModal && !sellerCancelProcessing) return setSellerCancelOrderModal(null);
+      if (cancelConfirmBooking) return setCancelConfirmBooking(null);
+      if (activePolicyPage) return setActivePolicyPage(null);
       if (showNotifPanel) return setShowNotifPanel(false);
       if (selectedBatch) return setSelectedBatch(null);
       if (payRemainingBooking) return setPayRemainingBooking(null);
@@ -2276,6 +2472,8 @@ function AquaMarkApp() {
       if (showBulkCartModal) return setShowBulkCartModal(false);
       if (showBasicEditProfileModal) return setShowBasicEditProfileModal(false);
       if (showDeleteAccountModal) return setShowDeleteAccountModal(false);
+      if (showSellerDepositModal) return setShowSellerDepositModal(false);
+      if (survivalModalBooking) return setSurvivalModalBooking(null);
       if (sellerTxModal) return setSellerTxModal(null);
       if (brokerTxListModal) return setBrokerTxListModal(null);
       if (selectedBrokerTx) return setSelectedBrokerTx(null);
@@ -2284,48 +2482,127 @@ function AquaMarkApp() {
     }
   };
 
+  // Push genuine history state on every page navigation (works on Android PWA & Laptop Back/Forward)
+  const currentRouteKey = getCurrentRouteInfo().key;
+  useEffect(() => {
+    if (!currentRouteKey) return;
+    if (!lastRouteKeyRef.current) {
+      lastRouteKeyRef.current = currentRouteKey;
+      try {
+        const cleanUrl = `${window.location.pathname}${window.location.search}#/${currentRouteKey.replace(':', '/')}`;
+        window.history.replaceState({ aqmNav: true, aqmRoute: currentRouteKey }, '', cleanUrl);
+      } catch { /* ignore */ }
+      return;
+    }
+    if (currentRouteKey !== lastRouteKeyRef.current) {
+      if (isPopNavRef.current) {
+        isPopNavRef.current = false;
+      } else {
+        pageStackRef.current.push(lastRouteKeyRef.current);
+        if (pageStackRef.current.length > 25) pageStackRef.current.shift();
+        try {
+          const cleanUrl = `${window.location.pathname}${window.location.search}#/${currentRouteKey.replace(':', '/')}`;
+          window.history.pushState({ aqmNav: true, aqmRoute: currentRouteKey }, '', cleanUrl);
+        } catch { /* ignore */ }
+      }
+      lastRouteKeyRef.current = currentRouteKey;
+      try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch { /* ignore */ }
+    }
+  }, [currentRouteKey]);
+
+  // Push a lightweight modal history layer when any modal opens so Back closes it cleanly
+  useEffect(() => {
+    if (hasAnyOpenModalNow && !modalPushedRef.current) {
+      modalPushedRef.current = true;
+      try {
+        window.history.pushState({ aqmNav: true, aqmModal: true, aqmRoute: lastRouteKeyRef.current }, '', window.location.href);
+      } catch { /* ignore */ }
+    } else if (!hasAnyOpenModalNow && modalPushedRef.current) {
+      modalPushedRef.current = false;
+    }
+  }, [hasAnyOpenModalNow]);
+
+  // In-app Back button handler (used by the Android-style Top Back Bar on Mobile & Laptop)
+  const handleAppBack = () => {
+    const s = navStateRef.current;
+    if (s.hasOpenModal) {
+      s.closeTopModal();
+      return;
+    }
+    if (pageStackRef.current.length > 0) {
+      const prevRoute = pageStackRef.current.pop();
+      isPopNavRef.current = true;
+      s.applyAppRouteKey(prevRoute);
+      try {
+        const cleanUrl = `${window.location.pathname}${window.location.search}#/${prevRoute.replace(':', '/')}`;
+        window.history.replaceState({ aqmNav: true, aqmRoute: prevRoute }, '', cleanUrl);
+      } catch { /* ignore */ }
+      return;
+    }
+    if (!s.routeInfo.isHome && s.currentUser?.role) {
+      const homeKey = s.currentUser.role === 'buyer' ? 'buyer:marketplace' : `${s.currentUser.role}:home`;
+      isPopNavRef.current = true;
+      s.applyAppRouteKey(homeKey);
+    }
+  };
+
+  const handleGoPortalHome = () => {
+    const s = navStateRef.current;
+    if (!s.currentUser?.role) return;
+    pageStackRef.current = [];
+    const homeKey = s.currentUser.role === 'buyer' ? 'buyer:marketplace' : `${s.currentUser.role}:home`;
+    s.applyAppRouteKey(homeKey);
+  };
+
   useEffect(() => {
     try {
-      if (!window.history.state || !window.history.state.aqmGuard) {
-        window.history.pushState({ aqmGuard: true }, '', window.location.href);
+      if (!window.history.state || !window.history.state.aqmNav) {
+        window.history.pushState({ aqmNav: true, aqmGuard: true, aqmRoute: lastRouteKeyRef.current || 'auth' }, '', window.location.href);
       }
     } catch { /* ignore */ }
 
-    const handlePopState = () => {
+    const handlePopState = (event) => {
       const s = navStateRef.current;
 
-      // 1. If any modal/overlay is open, close it first
+      // 1. If any modal/overlay is open, close the topmost modal first
       if (s.hasOpenModal) {
+        modalPushedRef.current = false;
         s.closeTopModal();
-        try { window.history.pushState({ aqmGuard: true }, '', window.location.href); } catch { /* ignore */ }
         return;
       }
 
-      // 2. If user is inside an extra tab/section, return to Portal Home (NEVER log out!)
-      if (s.currentUser?.role === 'buyer' && s.buyerTab !== 'marketplace') {
-        setBuyerTab('marketplace');
-        try { window.history.pushState({ aqmGuard: true }, '', window.location.href); } catch { /* ignore */ }
-        return;
-      }
-      if (s.currentUser?.role === 'seller' && (s.showActiveBatches || s.showPublishBatchForm || s.showSellerDispatchTools || s.isEditingSellerProfile)) {
-        setShowActiveBatches(false);
-        setShowPublishBatchForm(false);
-        setShowSellerDispatchTools(false);
-        setIsEditingSellerProfile(false);
-        try { window.history.pushState({ aqmGuard: true }, '', window.location.href); } catch { /* ignore */ }
-        return;
-      }
-      if (s.currentUser?.role === 'mediator' && (s.showBrokerBookings || s.showBrokerHatcheries || s.showBrokerFarmerLock || s.showBrokerMarginCalc || s.isEditingBrokerBank)) {
-        setShowBrokerBookings(false);
-        setShowBrokerHatcheries(false);
-        setShowBrokerFarmerLock(false);
-        setShowBrokerMarginCalc(false);
-        setIsEditingBrokerBank(false);
-        try { window.history.pushState({ aqmGuard: true }, '', window.location.href); } catch { /* ignore */ }
+      // 2. If browser Forward/Back landed on a known AquaMark route, navigate directly to it
+      const targetRoute = event?.state?.aqmRoute;
+      if (targetRoute && targetRoute !== s.routeInfo.key && s.currentUser && targetRoute.startsWith(`${s.currentUser.role}:`)) {
+        if (pageStackRef.current.length > 0 && pageStackRef.current[pageStackRef.current.length - 1] === targetRoute) {
+          pageStackRef.current.pop();
+        }
+        isPopNavRef.current = true;
+        s.applyAppRouteKey(targetRoute);
         return;
       }
 
-      // 3. Already on Portal Home (or Login) -> Double Back to exit PWA to phone Home Screen
+      // 3. Step back through in-app page stack (exact Android back-stack order!)
+      if (pageStackRef.current.length > 0) {
+        const prevRoute = pageStackRef.current.pop();
+        if (prevRoute && prevRoute !== s.routeInfo.key) {
+          isPopNavRef.current = true;
+          s.applyAppRouteKey(prevRoute);
+          try { window.history.pushState({ aqmNav: true, aqmRoute: prevRoute }, '', `${window.location.pathname}${window.location.search}#/${prevRoute.replace(':', '/')}`); } catch { /* ignore */ }
+          return;
+        }
+      }
+
+      // 4. Fallback: if still on a sub-page, return cleanly to Portal Home (NEVER log out!)
+      if (!s.routeInfo.isHome && s.currentUser?.role) {
+        const homeKey = s.currentUser.role === 'buyer' ? 'buyer:marketplace' : `${s.currentUser.role}:home`;
+        isPopNavRef.current = true;
+        s.applyAppRouteKey(homeKey);
+        try { window.history.pushState({ aqmNav: true, aqmRoute: homeKey }, '', `${window.location.pathname}${window.location.search}#/${homeKey.replace(':', '/')}`); } catch { /* ignore */ }
+        return;
+      }
+
+      // 5. Already on Portal Home (or Login) -> Double Back to exit cleanly (Android App behavior)
       const now = Date.now();
       if (now - lastBackPressRef.current < 2200) {
         lastBackPressRef.current = 0;
@@ -2333,15 +2610,29 @@ function AquaMarkApp() {
         return;
       }
       lastBackPressRef.current = now;
-      try { window.history.pushState({ aqmGuard: true }, '', window.location.href); } catch { /* ignore */ }
-      const exitMsg = lang === 'te' ? 'బయటకు వెళ్ళడానికి మళ్ళీ Back నొక్కండి' : 'Press Back again to exit app';
+      try { window.history.pushState({ aqmNav: true, aqmGuard: true, aqmRoute: s.routeInfo.key }, '', window.location.href); } catch { /* ignore */ }
+      const exitMsg = lang === 'te' ? 'బయటకు వెళ్ళడానికి మళ్ళీ Back నొక్కండి' : 'Press Back again to exit AquaMark';
       setToast({ msg: exitMsg, type: 'info' });
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
       toastTimerRef.current = setTimeout(() => setToast(prev => (prev?.msg === exitMsg ? null : prev)), 2200);
     };
 
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        const s = navStateRef.current;
+        if (s.hasOpenModal) {
+          e.preventDefault();
+          s.closeTopModal();
+        }
+      }
+    };
+
     window.addEventListener('popstate', handlePopState);
-    return () => window.removeEventListener('popstate', handlePopState);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
   }, [lang]);
 
   const showToast = (msg, explicitType) => {
@@ -6497,6 +6788,44 @@ function AquaMarkApp() {
       </header>
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+        {/* ANDROID-APP STYLE SUB-PAGE NAVIGATION BAR (MOBILE + LAPTOP) */}
+        {(() => {
+          const ri = getCurrentRouteInfo();
+          if (ri.isHome) return null;
+          return (
+            <div className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl border shadow-xs ${cardBg}`}>
+              <div className="flex items-center gap-2 min-w-0">
+                <button
+                  type="button"
+                  onClick={handleAppBack}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-extrabold cursor-pointer transition hover:border-teal-500 hover:text-teal-500 shrink-0 ${subCardBg}`}
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" /> {L('Back', 'వెనక్కి')}
+                </button>
+                <div className="flex items-center gap-1.5 text-xs min-w-0 truncate">
+                  <button
+                    type="button"
+                    onClick={handleGoPortalHome}
+                    className="opacity-60 hover:opacity-100 hover:text-teal-500 font-semibold cursor-pointer shrink-0"
+                  >
+                    {L('Home', 'హోమ్')}
+                  </button>
+                  <ChevronRight className="w-3.5 h-3.5 opacity-40 shrink-0" />
+                  <span className="font-extrabold truncate">{ri.label}</span>
+                </div>
+              </div>
+              {pageStackRef.current.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleGoPortalHome}
+                  className="text-[11px] font-bold text-teal-600 hover:underline cursor-pointer shrink-0"
+                >
+                  {L('Go Home', 'హోమ్‌కు వెళ్ళండి')}
+                </button>
+              )}
+            </div>
+          );
+        })()}
         {/* =========================================================
             SUPER ADMIN PINNED TOP ANNOUNCEMENT BANNER (ALL PORTALS)
            ========================================================= */}
@@ -6661,40 +6990,53 @@ function AquaMarkApp() {
            ========================================================= */}
         {currentUser.role === 'buyer' && (
           <>
-            {/* GROUPED COMPACT MARKET RATES & AQUA ADVISORY BAR (ZERO CLUTTER ON MOBILE) */}
+            {/* GROUPED COMPACT MARKET RATES & AQUA ADVISORY BAR (MULTI-SPECIES + MULTI-CITY) */}
             <div className={`rounded-2xl border overflow-hidden ${cardBg}`}>
               <div className="bg-slate-900 text-white px-3 sm:px-3.5 py-2.5 text-xs">
-                {/* MOBILE LAYOUT (< md): Row 1 = Zone + All Zones + Aqua Tip | Row 2 = All Counts on 1 Neat Line */}
+                {/* MOBILE LAYOUT (< md): Row 1 = Species + City | Row 2 = Actions | Row 3 = Live Top 4 Rates */}
                 <div className="flex flex-col gap-2 md:hidden">
+                  <div className="flex items-center gap-1.5">
+                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+                    <select
+                      aria-label="Market Species Mobile"
+                      value={selectedMarketSpecies}
+                      onChange={(e) => handleSelectMarketSpecies(e.target.value)}
+                      className="bg-emerald-950/80 border border-emerald-500/40 text-emerald-200 text-[11px] font-bold rounded-lg px-1.5 py-1 cursor-pointer min-w-0 flex-1 truncate"
+                    >
+                      {MARKET_SPECIES_LIST.map((sp) => (
+                        <option key={sp.id} value={sp.id} className="bg-slate-900 text-white">{L(sp.label, sp.labelTe)}</option>
+                      ))}
+                    </select>
+                    <select
+                      aria-label="Market City Mobile"
+                      value={selectedMarketZone}
+                      onChange={(e) => {
+                        const zId = e.target.value;
+                        setSelectedMarketZone(zId);
+                        const zRates = effectiveMarketZones[zId]?.rates;
+                        if (zRates && selectedMarketSpecies === 'vannamei') {
+                          const liveR = Number(zRates[String(calcInputs.targetCount)] || zRates['30']);
+                          if (liveR) setCalcInputs(prev => ({ ...prev, marketRatePerKg: liveR }));
+                        }
+                      }}
+                      className="bg-slate-800 border border-slate-600 text-white text-[11px] font-bold rounded-lg px-1.5 py-1 cursor-pointer min-w-0 flex-1 truncate"
+                    >
+                      {Object.values(effectiveMarketZones).map((z) => (
+                        <option key={z.id} value={z.id}>{z.name}</option>
+                      ))}
+                    </select>
+                  </div>
                   <div className="flex items-center justify-between gap-1.5">
-                    <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                      <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
-                      <select
-                        aria-label="Market Zone Mobile"
-                        value={selectedMarketZone}
-                        onChange={(e) => {
-                          const zId = e.target.value;
-                          setSelectedMarketZone(zId);
-                          const zRates = effectiveMarketZones[zId]?.rates;
-                          if (zRates) {
-                            const liveR = Number(zRates[String(calcInputs.targetCount)] || zRates['30']);
-                            if (liveR) setCalcInputs(prev => ({ ...prev, marketRatePerKg: liveR }));
-                          }
-                        }}
-                        className="bg-slate-800 border border-slate-600 text-white text-[11px] font-bold rounded-lg px-2 py-1 cursor-pointer min-w-0 flex-1 truncate"
-                      >
-                        {Object.values(effectiveMarketZones).map((z) => (
-                          <option key={z.id} value={z.id}>{z.name}</option>
-                        ))}
-                      </select>
-                    </div>
+                    <span className="text-[10px] text-slate-400 truncate">
+                      {L('Daily:', 'రోజువారీ:')} {activeMarketUpdatedDate}
+                    </span>
                     <div className="flex items-center gap-1 shrink-0">
                       <button
                         type="button"
                         onClick={() => setShowMarketRatesModal(true)}
                         className="bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/30 text-emerald-300 text-[10px] font-bold px-2 py-1 rounded-lg inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
                       >
-                        <BarChart3 className="w-3 h-3 shrink-0" /> {L('All Zones', 'అన్ని జోన్లు')}
+                        <BarChart3 className="w-3 h-3 shrink-0" /> {L('All Rates', 'అన్ని ధరలు')}
                       </button>
                       <button
                         type="button"
@@ -6706,28 +7048,40 @@ function AquaMarkApp() {
                     </div>
                   </div>
                   <div className="grid grid-cols-4 gap-1 pt-1.5 border-t border-white/10 font-mono text-[11px] text-center whitespace-nowrap">
-                    <span>30C <b className="text-emerald-300">₹{activeMarketZone?.rates?.['30'] ?? '—'}</b></span>
-                    <span>40C <b className="text-emerald-300">₹{activeMarketZone?.rates?.['40'] ?? '—'}</b></span>
-                    <span>50C <b className="text-emerald-300">₹{activeMarketZone?.rates?.['50'] ?? '—'}</b></span>
-                    <span>60C <b className="text-emerald-300">₹{activeMarketZone?.rates?.['60'] ?? '—'}</b></span>
+                    {activeSpeciesMeta.tickerKeys.map((k) => (
+                      <span key={k}>
+                        {activeSpeciesMeta.unitType === 'count' ? `${k}C` : k}{' '}
+                        <b className="text-emerald-300">₹{activeMarketZone?.rates?.[k] ?? '—'}</b>
+                      </span>
+                    ))}
                   </div>
                 </div>
 
-                {/* DESKTOP / LAPTOP LAYOUT (md+): Exact Single-Row Sleek Bar */}
+                {/* DESKTOP / LAPTOP LAYOUT (md+): Sleek Single-Row Multi-Species + Multi-City Bar */}
                 <div className="hidden md:flex items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <span className="inline-flex items-center gap-1.5 font-bold text-emerald-400">
                       <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
                       <TrendingUp className="w-3.5 h-3.5 shrink-0" />
                     </span>
                     <select
-                      aria-label="Market Zone"
+                      aria-label="Market Species"
+                      value={selectedMarketSpecies}
+                      onChange={(e) => handleSelectMarketSpecies(e.target.value)}
+                      className="bg-emerald-950/80 border border-emerald-500/40 text-emerald-200 text-[11px] font-bold rounded-lg px-2 py-1 cursor-pointer"
+                    >
+                      {MARKET_SPECIES_LIST.map((sp) => (
+                        <option key={sp.id} value={sp.id} className="bg-slate-900 text-white">{L(sp.label, sp.labelTe)}</option>
+                      ))}
+                    </select>
+                    <select
+                      aria-label="Market City"
                       value={selectedMarketZone}
                       onChange={(e) => {
                         const zId = e.target.value;
                         setSelectedMarketZone(zId);
                         const zRates = effectiveMarketZones[zId]?.rates;
-                        if (zRates) {
+                        if (zRates && selectedMarketSpecies === 'vannamei') {
                           const liveR = Number(zRates[String(calcInputs.targetCount)] || zRates['30']);
                           if (liveR) setCalcInputs(prev => ({ ...prev, marketRatePerKg: liveR }));
                         }
@@ -6738,10 +7092,12 @@ function AquaMarkApp() {
                         <option key={z.id} value={z.id}>{z.name}</option>
                       ))}
                     </select>
-                    <span className="font-mono text-[11px]">30C <b className="text-emerald-300">₹{activeMarketZone?.rates?.['30'] ?? '—'}</b></span>
-                    <span className="font-mono text-[11px]">40C <b className="text-emerald-300">₹{activeMarketZone?.rates?.['40'] ?? '—'}</b></span>
-                    <span className="font-mono text-[11px]">50C <b className="text-emerald-300">₹{activeMarketZone?.rates?.['50'] ?? '—'}</b></span>
-                    <span className="font-mono text-[11px]">60C <b className="text-emerald-300">₹{activeMarketZone?.rates?.['60'] ?? '—'}</b></span>
+                    {activeSpeciesMeta.tickerKeys.map((k) => (
+                      <span key={k} className="font-mono text-[11px]">
+                        {activeSpeciesMeta.unitType === 'count' ? `${k}C` : k}{' '}
+                        <b className="text-emerald-300">₹{activeMarketZone?.rates?.[k] ?? '—'}</b>
+                      </span>
+                    ))}
                     <span className="text-[10px] text-slate-400">({activeMarketUpdatedDate})</span>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
@@ -6750,7 +7106,7 @@ function AquaMarkApp() {
                       onClick={() => setShowMarketRatesModal(true)}
                       className="bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/30 text-emerald-300 text-[11px] font-bold px-2.5 py-1 rounded-lg inline-flex items-center gap-1 cursor-pointer"
                     >
-                      <BarChart3 className="w-3.5 h-3.5" /> {L('All Zones', 'అన్ని జోన్లు')}
+                      <BarChart3 className="w-3.5 h-3.5" /> {L('All Cities & Species', 'అన్ని నగరాలు & జాతులు')}
                     </button>
                     <button
                       type="button"
@@ -10494,21 +10850,21 @@ Please advise immediate treatment protocol.`;
 
       {showMarketRatesModal && (
         <div data-aqm-modal="true" onClick={() => setShowMarketRatesModal(false)} className="fixed inset-0 overscroll-contain bg-slate-950/80 backdrop-blur-xs z-50 flex items-center justify-center p-3 sm:p-5">
-          <div onClick={(e) => e.stopPropagation()} className={`rounded-2xl max-w-2xl w-full h-[82vh] sm:h-[600px] max-h-[88vh] shadow-2xl border flex flex-col overflow-hidden ${cardBg}`}>
+          <div onClick={(e) => e.stopPropagation()} className={`rounded-2xl max-w-2xl w-full h-[85vh] sm:h-[640px] max-h-[90vh] shadow-2xl border flex flex-col overflow-hidden ${cardBg}`}>
             <div className="px-5 py-4 border-b border-slate-300/20 flex items-center justify-between gap-2 shrink-0">
               <div className="min-w-0">
                 <h3 className="font-extrabold text-sm sm:text-base flex items-center gap-2 truncate">
-                  <TrendingUp className="w-5 h-5 text-emerald-500 shrink-0" /> {L('Live Daily Vannamei Market Rates', 'రోజువారీ లైవ్ వనామీ మార్కెట్ ధరలు')}
+                  <TrendingUp className="w-5 h-5 text-emerald-500 shrink-0" /> {L(`Live Daily ${activeSpeciesMeta.label} Market Rates`, `రోజువారీ లైవ్ ${activeSpeciesMeta.labelTe} మార్కెట్ ధరలు`)}
                 </h3>
                 <p className="text-[11px] opacity-65 mt-0.5 truncate">
-                  {L('Updated:', 'అప్‌డేట్:')} <b>{activeMarketUpdatedDate}</b> • {activeMarketSource}
+                  {L('Updated:', 'అప్‌డేట్:')} <b>{activeMarketUpdatedDate}</b>{marketRatesData?.syncedAtIst ? ` (${marketRatesData.syncedAtIst})` : ''} • {activeMarketSource}
                 </p>
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
                   disabled={isRefreshingRates}
-                  onClick={() => fetchLiveMarketRates(true)}
+                  onClick={() => fetchLiveMarketRates(true, selectedMarketSpecies)}
                   className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer ${subCardBg}`}
                 >
                   <RefreshCw className={`w-3.5 h-3.5 text-teal-500 ${isRefreshingRates ? 'animate-spin' : ''}`} /> {L('Refresh', 'రిఫ్రెష్')}
@@ -10517,7 +10873,24 @@ Please advise immediate treatment protocol.`;
               </div>
             </div>
 
-            <div className="px-4 py-2.5 border-b border-slate-300/20 flex flex-wrap gap-1.5 shrink-0">
+            {/* SPECIES SWITCHER BAR */}
+            <div className="px-4 py-2 border-b border-slate-300/20 flex flex-wrap items-center gap-1.5 shrink-0 bg-slate-500/5">
+              <span className="text-[10px] font-extrabold uppercase opacity-60 mr-1">{L('Species:', 'జాతి:')}</span>
+              {MARKET_SPECIES_LIST.map((sp) => (
+                <button
+                  key={sp.id}
+                  type="button"
+                  onClick={() => handleSelectMarketSpecies(sp.id)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition ${selectedMarketSpecies === sp.id ? 'bg-teal-600 text-white shadow-xs' : `${subCardBg} opacity-80 hover:opacity-100`
+                    }`}
+                >
+                  {L(sp.label, sp.labelTe)}
+                </button>
+              ))}
+            </div>
+
+            {/* CITY / HUB SELECTOR BAR */}
+            <div className="px-4 py-2 border-b border-slate-300/20 flex flex-wrap gap-1.5 shrink-0">
               {Object.values(effectiveMarketZones).map((z) => (
                 <button
                   key={z.id}
@@ -10531,18 +10904,19 @@ Please advise immediate treatment protocol.`;
               ))}
             </div>
 
-            <div key={selectedMarketZone} className="p-4 sm:p-5 overflow-y-auto overscroll-contain [transform:translateZ(0)] flex-1 min-h-0 space-y-4 text-xs">
+            <div key={`${selectedMarketSpecies}_${selectedMarketZone}`} className="p-4 sm:p-5 overflow-y-auto overscroll-contain [transform:translateZ(0)] flex-1 min-h-0 space-y-4 text-xs">
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <span className="font-extrabold text-sm text-teal-600">{activeMarketZone?.name}</span>
+                  <span className="font-extrabold text-sm text-teal-600">{activeSpeciesMeta.label} • {activeMarketZone?.name}</span>
                   <span className="text-[11px] opacity-65 ml-2">({activeMarketZone?.state})</span>
                 </div>
-                <span className="text-[10px] opacity-65">{L('Tap any count to calculate', 'లెక్కించడానికి కౌంట్ నొక్కండి')}</span>
+                <span className="text-[10px] opacity-65">{L('Tap any grade to calculate', 'లెక్కించడానికి గ్రేడ్ నొక్కండి')}</span>
               </div>
 
-              <div className="grid grid-cols-3 gap-2">
-                {['20', '30', '40', '50', '60', '70', '80', '90', '100'].map((cnt) => {
+              <div className={`grid gap-2 ${activeMarketKeys.length <= 4 ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3 sm:grid-cols-4'}`}>
+                {activeMarketKeys.map((cnt) => {
                   const isSel = rateModalCalc.count === cnt;
+                  const isCount = activeSpeciesMeta.unitType === 'count';
                   return (
                     <button
                       key={cnt}
@@ -10552,8 +10926,8 @@ Please advise immediate treatment protocol.`;
                         }`}
                     >
                       <div>
-                        <span className="text-[10px] opacity-60 block">{L('Count', 'కౌంట్')}</span>
-                        <span className="font-extrabold text-xs sm:text-sm">{cnt}C</span>
+                        <span className="text-[10px] opacity-60 block">{isCount ? L('Count', 'కౌంట్') : L('Size', 'సైజ్')}</span>
+                        <span className="font-extrabold text-xs sm:text-sm">{isCount ? `${cnt}C` : cnt}</span>
                       </div>
                       <div className="text-right">
                         <span className="text-[10px] opacity-60 block">₹/kg</span>
@@ -10566,13 +10940,16 @@ Please advise immediate treatment protocol.`;
 
               {/* DIRECT SEED & HARVEST RATE CALCULATOR */}
               {(() => {
-                const selCnt = Number(rateModalCalc.count) || 30;
-                const liveRate = Number(activeMarketZone?.rates?.[String(selCnt)]) || 0;
+                const isCount = activeSpeciesMeta.unitType === 'count';
+                const activeKey = activeMarketKeys.includes(rateModalCalc.count) ? rateModalCalc.count : activeMarketKeys[0];
+                const selCntNum = Number(activeKey) || 30;
+                const liveRate = Number(activeMarketZone?.rates?.[activeKey]) || 0;
+                const effectiveMode = isCount ? rateModalCalc.mode : 'kg';
                 const seedLakhsNum = Number(rateModalCalc.seedLakhs) || 0;
                 const survNum = Math.min(100, Math.max(0, Number(rateModalCalc.survivalPct) || 0));
                 const weightNum = Number(rateModalCalc.weightKg) || 0;
-                const estKg = rateModalCalc.mode === 'seed'
-                  ? Math.round((seedLakhsNum * 100000 * (survNum / 100)) / selCnt)
+                const estKg = effectiveMode === 'seed'
+                  ? Math.round((seedLakhsNum * 100000 * (survNum / 100)) / selCntNum)
                   : Math.round(weightNum);
                 const estValue = Math.round(estKg * liveRate);
                 return (
@@ -10581,25 +10958,27 @@ Please advise immediate treatment protocol.`;
                       <span className="font-extrabold text-xs text-teal-500 inline-flex items-center gap-1.5">
                         <Calculator className="w-4 h-4" /> {L('Direct Seed / Harvest Calculator', 'డైరెక్ట్ సీడ్ / దిగుబడి కాలిక్యులేటర్')}
                       </span>
-                      <div className="inline-flex items-center gap-1 p-0.5 rounded-xl border border-slate-400/30 text-[10px] font-bold shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => setRateModalCalc(prev => ({ ...prev, mode: 'seed' }))}
-                          className={`px-2.5 py-1 rounded-lg cursor-pointer transition-colors ${rateModalCalc.mode === 'seed' ? 'bg-teal-600 text-white shadow-xs' : 'opacity-75 hover:opacity-100'}`}
-                        >
-                          {L('By Seed (Lakhs)', 'సీడ్ (లక్షల్లో)')}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setRateModalCalc(prev => ({ ...prev, mode: 'kg' }))}
-                          className={`px-2.5 py-1 rounded-lg cursor-pointer transition-colors ${rateModalCalc.mode === 'kg' ? 'bg-teal-600 text-white shadow-xs' : 'opacity-75 hover:opacity-100'}`}
-                        >
-                          {L('By Weight (Kg)', 'బరువు (కేజీల్లో)')}
-                        </button>
-                      </div>
+                      {isCount && (
+                        <div className="inline-flex items-center gap-1 p-0.5 rounded-xl border border-slate-400/30 text-[10px] font-bold shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => setRateModalCalc(prev => ({ ...prev, mode: 'seed' }))}
+                            className={`px-2.5 py-1 rounded-lg cursor-pointer transition-colors ${effectiveMode === 'seed' ? 'bg-teal-600 text-white shadow-xs' : 'opacity-75 hover:opacity-100'}`}
+                          >
+                            {L('By Seed (Lakhs)', 'సీడ్ (లక్షల్లో)')}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setRateModalCalc(prev => ({ ...prev, mode: 'kg' }))}
+                            className={`px-2.5 py-1 rounded-lg cursor-pointer transition-colors ${effectiveMode === 'kg' ? 'bg-teal-600 text-white shadow-xs' : 'opacity-75 hover:opacity-100'}`}
+                          >
+                            {L('By Weight (Kg)', 'బరువు (కేజీల్లో)')}
+                          </button>
+                        </div>
+                      )}
                     </div>
 
-                    {rateModalCalc.mode === 'seed' ? (
+                    {effectiveMode === 'seed' ? (
                       <div className="grid grid-cols-3 gap-2">
                         <div>
                           <label className="text-[10px] font-bold opacity-70 block mb-1">{L('Seed (Lakhs)', 'సీడ్ (లక్షలు)')}</label>
@@ -10627,11 +11006,11 @@ Please advise immediate treatment protocol.`;
                         <div>
                           <label className="text-[10px] font-bold opacity-70 block mb-1">{L('Count', 'కౌంట్')}</label>
                           <select
-                            value={rateModalCalc.count}
+                            value={activeKey}
                             onChange={(e) => setRateModalCalc(prev => ({ ...prev, count: e.target.value }))}
                             className={`w-full border rounded-lg px-2 py-1.5 text-xs font-bold ${inputCls}`}
                           >
-                            {['20', '30', '40', '50', '60', '70', '80', '90', '100'].map(c => (
+                            {activeMarketKeys.map(c => (
                               <option key={c} value={c}>{c}C (₹{activeMarketZone?.rates?.[c] ?? '—'})</option>
                             ))}
                           </select>
@@ -10651,14 +11030,14 @@ Please advise immediate treatment protocol.`;
                           />
                         </div>
                         <div>
-                          <label className="text-[10px] font-bold opacity-70 block mb-1">{L('Count', 'కౌంట్')}</label>
+                          <label className="text-[10px] font-bold opacity-70 block mb-1">{isCount ? L('Count', 'కౌంట్') : L('Size Grade', 'సైజ్ గ్రేడ్')}</label>
                           <select
-                            value={rateModalCalc.count}
+                            value={activeKey}
                             onChange={(e) => setRateModalCalc(prev => ({ ...prev, count: e.target.value }))}
                             className={`w-full border rounded-lg px-2 py-1.5 text-xs font-bold ${inputCls}`}
                           >
-                            {['20', '30', '40', '50', '60', '70', '80', '90', '100'].map(c => (
-                              <option key={c} value={c}>{c}C (₹{activeMarketZone?.rates?.[c] ?? '—'})</option>
+                            {activeMarketKeys.map(c => (
+                              <option key={c} value={c}>{isCount ? `${c}C` : c} (₹{activeMarketZone?.rates?.[c] ?? '—'})</option>
                             ))}
                           </select>
                         </div>
@@ -10671,7 +11050,7 @@ Please advise immediate treatment protocol.`;
                         <b className="text-xs sm:text-sm text-sky-300">{estKg.toLocaleString('en-IN')} kg</b>
                       </div>
                       <div>
-                        <span className="text-[10px] text-slate-400 block">{selCnt}C {L('Rate', 'ధర')}</span>
+                        <span className="text-[10px] text-slate-400 block">{isCount ? `${activeKey}C` : activeKey} {L('Rate', 'ధర')}</span>
                         <b className="text-xs sm:text-sm text-emerald-300">₹{liveRate}/kg</b>
                       </div>
                       <div>
@@ -10684,7 +11063,7 @@ Please advise immediate treatment protocol.`;
               })()}
 
               <p className="text-[11px] opacity-60">
-                {L('Indicative daily farm-gate Vannamei rates updated automatically from live Indian aqua market feeds and Admin desk updates. Actual plant billing may vary ±₹5–₹10/kg by quality & harvest time.', 'ఇవి రోజువారీ సూచిక ఫార్మ్-గేట్ వనామీ ధరలు. నాణ్యత మరియు పంట సమయాన్ని బట్టి ±₹5–₹10/kg మారవచ్చు.')}
+                {L('Indicative daily farm-gate rates aggregated automatically every day from multiple live Indian aqua market feeds (A.B Gains Daily, AquaSangham) across 10 cities. Actual plant billing may vary ±₹5–₹10/kg by quality & harvest time.', 'ఇవి రోజువారీ సూచిక ఫార్మ్-గేట్ ధరలు. ప్రతిరోజూ పలు భారతీయ ఆక్వా మార్కెట్ ఫీడ్స్ నుండి అప్‌డేట్ అవుతాయి. నాణ్యతను బట్టి ±₹5–₹10/kg మారవచ్చు.')}
               </p>
             </div>
           </div>

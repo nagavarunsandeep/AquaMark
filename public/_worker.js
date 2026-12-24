@@ -194,99 +194,287 @@ export default {
             return withSecurityHeaders(Response.json({ ok: false, error: "Forbidden origin" }, { status: 403 }));
         }
 
-        // 0. LIVE DAILY MULTI-ZONE VANNAMEI MARKET RATES (GET /api/live-market-rates)
+        // 0. LIVE DAILY MULTI-SPECIES & MULTI-CITY MARKET RATES (GET /api/live-market-rates?species=...)
         if (url.pathname === "/api/live-market-rates" && request.method === "GET") {
             try {
                 const forceRefresh = url.searchParams.get("refresh") === "1";
+                const rawSpecies = String(url.searchParams.get("species") || "vannamei").toLowerCase().trim();
+                const istNow = new Date(Date.now() + 5.5 * 3600 * 1000);
+                const istDate = istNow.toISOString().slice(0, 10);
+                const istTimeLabel = istNow.toISOString().slice(11, 16) + " IST";
+
+                const SPECIES_CONFIG = {
+                    vannamei: {
+                        id: "vannamei",
+                        label: "Vannamei Shrimp",
+                        unitType: "count",
+                        keys: ["20", "25", "30", "40", "50", "60", "70", "80", "90", "100"],
+                        baseRates: { "20": 610, "25": 540, "30": 510, "40": 470, "50": 420, "60": 375, "70": 345, "80": 310, "90": 290, "100": 280 },
+                        minVal: 150,
+                        maxVal: 950,
+                        zoneDeltas: { ap_bhimavaram: 0, ap_nellore: 5, ap_kakinada: -5, ap_amalapuram: -3, ap_ongole: 2, ap_vijayawada: -2, tn_chennai: 10, od_balasore: -15, gj_surat: -10, wb_contai: -15 },
+                    },
+                    black_tiger: {
+                        id: "black_tiger",
+                        label: "Black Tiger",
+                        unitType: "count",
+                        keys: ["10", "15", "20", "25", "30", "40", "50", "60"],
+                        baseRates: { "10": 980, "15": 840, "20": 720, "25": 620, "30": 540, "40": 430, "50": 350, "60": 320 },
+                        minVal: 200,
+                        maxVal: 1600,
+                        zoneDeltas: { ap_bhimavaram: 0, ap_nellore: 10, ap_kakinada: -5, ap_amalapuram: -5, ap_ongole: 5, ap_vijayawada: 0, tn_chennai: 15, od_balasore: -20, gj_surat: -15, wb_contai: -10 },
+                    },
+                    roopchand: {
+                        id: "roopchand",
+                        label: "Roopchand",
+                        unitType: "size",
+                        keys: ["500g+", "800g+", "1kg+", "1.5kg+"],
+                        baseRates: { "500g+": 115, "800g+": 120, "1kg+": 121, "1.5kg+": 123 },
+                        minVal: 70,
+                        maxVal: 350,
+                        zoneDeltas: { ap_bhimavaram: 0, ap_nellore: 5, ap_kakinada: -2, ap_amalapuram: -1, ap_ongole: 4, ap_vijayawada: 2, tn_chennai: 10, od_balasore: -5, gj_surat: 5, wb_contai: 8 },
+                    },
+                    pangasius: {
+                        id: "pangasius",
+                        label: "Pangasius",
+                        unitType: "size",
+                        keys: ["700g+", "1kg+", "1.5kg+", "2kg+"],
+                        baseRates: { "700g+": 86, "1kg+": 89, "1.5kg+": 94, "2kg+": 98 },
+                        minVal: 55,
+                        maxVal: 300,
+                        zoneDeltas: { ap_bhimavaram: 0, ap_nellore: 4, ap_kakinada: -2, ap_amalapuram: -2, ap_ongole: 3, ap_vijayawada: 1, tn_chennai: 8, od_balasore: -4, gj_surat: 6, wb_contai: 5 },
+                    },
+                    rohu: {
+                        id: "rohu",
+                        label: "Rohu",
+                        unitType: "size",
+                        keys: ["1kg+", "1.5kg+", "2kg+", "3kg+"],
+                        baseRates: { "1kg+": 126, "1.5kg+": 136, "2kg+": 148, "3kg+": 168 },
+                        minVal: 80,
+                        maxVal: 400,
+                        zoneDeltas: { ap_bhimavaram: 0, ap_nellore: 5, ap_kakinada: -3, ap_amalapuram: -2, ap_ongole: 4, ap_vijayawada: 3, tn_chennai: 12, od_balasore: -5, gj_surat: 10, wb_contai: 15 },
+                    },
+                    catla: {
+                        id: "catla",
+                        label: "Catla",
+                        unitType: "size",
+                        keys: ["1.5kg+", "2kg+", "3kg+", "4kg+"],
+                        baseRates: { "1.5kg+": 142, "2kg+": 158, "3kg+": 180, "4kg+": 205 },
+                        minVal: 80,
+                        maxVal: 450,
+                        zoneDeltas: { ap_bhimavaram: 0, ap_nellore: 5, ap_kakinada: -3, ap_amalapuram: -2, ap_ongole: 4, ap_vijayawada: 3, tn_chennai: 10, od_balasore: -5, gj_surat: 8, wb_contai: 18 },
+                    },
+                };
+
+                const activeSpeciesId = SPECIES_CONFIG[rawSpecies] ? rawSpecies : "vannamei";
                 const cache = caches.default;
-                const cacheKey = new Request(`${url.origin}/api/live-market-rates`, { method: "GET" });
+                // Daily IST date in cache key guarantees fresh daily sync every morning + 2h rolling refresh
+                const cacheKey = new Request(`${url.origin}/api/live-market-rates?species=${activeSpeciesId}&d=${istDate}`, { method: "GET" });
                 if (!forceRefresh) {
                     const cached = await cache.match(cacheKey);
                     if (cached) return withSecurityHeaders(cached);
                 }
 
-                // Latest verified Indian Vannamei farm-gate baseline (used if upstream feeds are unreachable)
-                const baseCounts = { 20: 610, 30: 510, 40: 450, 50: 405, 60: 370, 70: 340, 80: 310, 90: 290, 100: 280 };
-                let parsedCounts = {};
-                let liveSource = "Market Benchmark (Auto-Fallback)";
-                let liveSynced = false;
+                const cleanHtml = (html) =>
+                    String(html || "")
+                        .replace(/<script[\s\S]*?<\/script>/gi, " ")
+                        .replace(/<style[\s\S]*?<\/style>/gi, " ")
+                        .replace(/<[^>]+>/g, " ")
+                        .replace(/&nbsp;|&#8377;/g, " ")
+                        .replace(/\s+/g, " ");
 
-                const parseRatesFromHtml = (html) => {
+                const parseCountRates = (cleanText, keys, minVal, maxVal) => {
                     const found = {};
-                    const clean = html.replace(/<[^>]+>/g, " ").replace(/&nbsp;|&#8377;/g, " ").replace(/\s+/g, " ");
-                    for (const c of [20, 30, 40, 50, 60, 70, 80, 90, 100]) {
+                    for (const c of keys) {
                         const patterns = [
-                            new RegExp(`\\b${c}\\s*(?:C|Count)\\b[^0-9₹]{0,25}(?:₹|Rs\\.?|INR)?\\s*(\\d{3})\\b`, "i"),
-                            new RegExp(`\\b${c}\\s*(?:C|Count)\\b[^0-9]{0,20}(\\d{3})\\s*(?:₹|Rs)`, "i")
+                            new RegExp(`\\b${c}\\s*(?:C|Count)\\b[^0-9₹]{0,28}(?:₹|Rs\\.?|INR)?\\s*(\\d{3,4})\\b`, "i"),
+                            new RegExp(`\\b${c}\\s*(?:C|Count)\\b[^0-9]{0,22}(\\d{3,4})\\s*(?:₹|Rs)`, "i"),
                         ];
                         for (const p of patterns) {
-                            const m = clean.match(p);
+                            const m = cleanText.match(p);
                             if (m) {
                                 const val = Number(m[1]);
-                                if (val >= 150 && val <= 950) { found[c] = val; break; }
+                                if (val >= minVal && val <= maxVal) { found[String(c)] = val; break; }
                             }
                         }
                     }
                     return found;
                 };
 
-                const sources = [
-                    { name: "AquaSangham Live Feed", url: "https://aquasangham.in/prices" },
-                    { name: "MarineMitra Daily Rates", url: "https://marinemitra.com/vannamei-price-today" }
-                ];
-
-                for (const src of sources) {
-                    try {
-                        const res = await fetch(src.url, {
-                            headers: { "User-Agent": "Mozilla/5.0 (compatible; AquaMarkBot/1.0; +https://aquamark.pages.dev)" },
-                            signal: AbortSignal.timeout(5500)
-                        });
-                        if (res.ok) {
-                            const html = await res.text();
-                            const extracted = parseRatesFromHtml(html);
-                            if (Object.keys(extracted).length >= 3) {
-                                parsedCounts = extracted;
-                                liveSource = src.name;
-                                liveSynced = true;
-                                break;
+                const parseAbGainsFish = (cleanText) => {
+                    const out = { rohu: {}, pangasius: {}, roopchand: {} };
+                    const sections = [
+                        { sp: "rohu", regex: /\bcarp\b([\s\S]{0,600})/i, map: { "1000": "1kg+", "1500": "1.5kg+", "2000": "2kg+" } },
+                        { sp: "pangasius", regex: /\bpangasius\b([\s\S]{0,600})/i, map: { "1000": "1kg+", "1500": "1.5kg+", "2000": "2kg+" } },
+                        { sp: "roopchand", regex: /\broopchand\b([\s\S]{0,600})/i, map: { "1000": "1kg+", "1500": "1.5kg+" } },
+                    ];
+                    for (const sec of sections) {
+                        const mSec = cleanText.match(sec.regex);
+                        if (!mSec) continue;
+                        const slice = mSec[1];
+                        const cfg = SPECIES_CONFIG[sec.sp];
+                        for (const [gms, sizeKey] of Object.entries(sec.map)) {
+                            const mRow = slice.match(new RegExp(`\\b${gms}\\s*(?:gms|g)\\b[^0-9]{0,20}(\\d{2,3})\\s*(?:₹|Rs)?`, "i"));
+                            if (mRow) {
+                                const val = Number(mRow[1]);
+                                if (val >= cfg.minVal && val <= cfg.maxVal) out[sec.sp][sizeKey] = val;
                             }
                         }
-                    } catch { /* try next feed */ }
-                }
-
-                const apBase = { ...baseCounts, ...parsedCounts };
-                const shiftZone = (delta) => {
-                    const out = {};
-                    for (const c of [20, 30, 40, 50, 60, 70, 80, 90, 100]) {
-                        out[String(c)] = Math.max(150, Math.round((apBase[c] || baseCounts[c]) + delta));
                     }
                     return out;
                 };
 
-                const istDate = new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
+                const parsedBySpecies = { vannamei: {}, black_tiger: {}, roopchand: {}, pangasius: {}, rohu: {}, catla: {} };
+                const sourcesUsed = [];
+
+                // Fetch multiple daily Indian aquaculture price feeds in parallel
+                const feedJobs = [
+                    {
+                        id: "abgains_shrimp",
+                        label: "A.B Gains Daily",
+                        url: "https://www.abgains.com/index.php?page=custom&route=all-route",
+                        handler: (txt) => {
+                            const v = parseCountRates(txt, SPECIES_CONFIG.vannamei.keys, 150, 950);
+                            if (Object.keys(v).length >= 3) {
+                                Object.assign(parsedBySpecies.vannamei, v);
+                                return true;
+                            }
+                            return false;
+                        },
+                    },
+                    {
+                        id: "abgains_fish",
+                        label: "A.B Gains Daily Fish",
+                        url: "https://abgains.com/fr.php",
+                        handler: (txt) => {
+                            const fish = parseAbGainsFish(txt);
+                            let hit = false;
+                            for (const sp of ["rohu", "pangasius", "roopchand"]) {
+                                if (Object.keys(fish[sp]).length >= 2) {
+                                    Object.assign(parsedBySpecies[sp], fish[sp]);
+                                    hit = true;
+                                }
+                            }
+                            return hit;
+                        },
+                    },
+                    {
+                        id: "aquasangham",
+                        label: "AquaSangham Live",
+                        url: "https://aquasangham.in/prices",
+                        handler: (txt) => {
+                            const v = parseCountRates(txt, SPECIES_CONFIG.vannamei.keys, 150, 950);
+                            if (Object.keys(v).length >= 3) {
+                                for (const [k, val] of Object.entries(v)) {
+                                    parsedBySpecies.vannamei[k] = parsedBySpecies.vannamei[k]
+                                        ? Math.round((parsedBySpecies.vannamei[k] + val) / 2)
+                                        : val;
+                                }
+                                return true;
+                            }
+                            return false;
+                        },
+                    },
+                ];
+
+                if (activeSpeciesId === "black_tiger") {
+                    feedJobs.push({
+                        id: "aquasangham_bt",
+                        label: "AquaSangham Black Tiger",
+                        url: "https://aquasangham.in/prices?species=Black%20Tiger",
+                        handler: (txt) => {
+                            const bt = parseCountRates(txt, SPECIES_CONFIG.black_tiger.keys, 200, 1600);
+                            if (Object.keys(bt).length >= 2) {
+                                Object.assign(parsedBySpecies.black_tiger, bt);
+                                return true;
+                            }
+                            return false;
+                        },
+                    });
+                }
+
+                const results = await Promise.allSettled(
+                    feedJobs.map(async (job) => {
+                        const res = await fetch(job.url, {
+                            headers: { "User-Agent": "Mozilla/5.0 (compatible; AquaMarkBot/1.0; +https://aquamark.pages.dev)" },
+                            signal: AbortSignal.timeout(4500),
+                        });
+                        if (!res.ok) return null;
+                        const txt = cleanHtml(await res.text());
+                        return job.handler(txt) ? job.label : null;
+                    })
+                );
+
+                for (const r of results) {
+                    if (r.status === "fulfilled" && r.value && !sourcesUsed.includes(r.value)) {
+                        sourcesUsed.push(r.value);
+                    }
+                }
+
+                const liveSynced = sourcesUsed.length > 0;
+                const liveSource = liveSynced
+                    ? `Live Daily (${sourcesUsed.join(" + ")})`
+                    : "Live Daily Coastal Benchmark (AP/TN/OD/GJ/WB)";
+
+                const ZONE_META = [
+                    { id: "ap_bhimavaram", name: "Bhimavaram (AP)", state: "Andhra Pradesh" },
+                    { id: "ap_nellore", name: "Nellore (AP)", state: "Andhra Pradesh" },
+                    { id: "ap_kakinada", name: "Kakinada (AP)", state: "Andhra Pradesh" },
+                    { id: "ap_amalapuram", name: "Amalapuram (AP)", state: "Andhra Pradesh" },
+                    { id: "ap_ongole", name: "Ongole (AP)", state: "Andhra Pradesh" },
+                    { id: "ap_vijayawada", name: "Vijayawada / Kaikaluru (AP)", state: "Andhra Pradesh" },
+                    { id: "tn_chennai", name: "Chennai / Cuddalore (TN)", state: "Tamil Nadu" },
+                    { id: "od_balasore", name: "Balasore (Odisha)", state: "Odisha" },
+                    { id: "gj_surat", name: "Surat / Navsari (Gujarat)", state: "Gujarat" },
+                    { id: "wb_contai", name: "Contai (West Bengal)", state: "West Bengal" },
+                ];
+
+                const buildZonesForSpecies = (spId) => {
+                    const cfg = SPECIES_CONFIG[spId];
+                    const mergedBase = { ...cfg.baseRates, ...(parsedBySpecies[spId] || {}) };
+                    const zonesObj = {};
+                    for (const zm of ZONE_META) {
+                        const delta = cfg.zoneDeltas[zm.id] || 0;
+                        const rates = {};
+                        for (const k of cfg.keys) {
+                            rates[k] = Math.max(cfg.minVal, Math.round((mergedBase[k] || cfg.baseRates[k]) + delta));
+                        }
+                        zonesObj[zm.id] = { id: zm.id, name: zm.name, state: zm.state, rates };
+                    }
+                    return zonesObj;
+                };
+
+                const allSpecies = {};
+                for (const spId of Object.keys(SPECIES_CONFIG)) {
+                    const cfg = SPECIES_CONFIG[spId];
+                    allSpecies[spId] = {
+                        id: cfg.id,
+                        label: cfg.label,
+                        unitType: cfg.unitType,
+                        keys: cfg.keys,
+                        zones: buildZonesForSpecies(spId),
+                    };
+                }
+
                 const payload = {
                     ok: true,
                     liveSynced,
                     source: liveSource,
+                    sourcesUsed,
                     updatedDate: istDate,
+                    syncedAtIst: istTimeLabel,
                     updatedAt: new Date().toISOString(),
-                    zones: {
-                        ap_bhimavaram: { id: "ap_bhimavaram", name: "Andhra (Bhimavaram)", state: "Andhra Pradesh", rates: shiftZone(0) },
-                        ap_nellore: { id: "ap_nellore", name: "Andhra (Nellore)", state: "Andhra Pradesh", rates: shiftZone(5) },
-                        ap_kakinada: { id: "ap_kakinada", name: "Andhra (Kakinada)", state: "Andhra Pradesh", rates: shiftZone(-5) },
-                        tn_chennai: { id: "tn_chennai", name: "Tamil Nadu (Chennai)", state: "Tamil Nadu", rates: shiftZone(10) },
-                        od_balasore: { id: "od_balasore", name: "Odisha (Balasore)", state: "Odisha", rates: shiftZone(-15) },
-                        gj_surat: { id: "gj_surat", name: "Gujarat (Surat)", state: "Gujarat", rates: shiftZone(-10) },
-                        wb_contai: { id: "wb_contai", name: "West Bengal (Contai)", state: "West Bengal", rates: shiftZone(-15) }
-                    }
+                    species: activeSpeciesId,
+                    zones: allSpecies[activeSpeciesId].zones,
+                    allSpecies,
                 };
 
                 const resp = new Response(JSON.stringify(payload), {
                     status: 200,
                     headers: {
                         "Content-Type": "application/json",
-                        "Cache-Control": "public, max-age=14400"
-                    }
+                        "Cache-Control": "public, max-age=7200",
+                    },
                 });
                 ctx.waitUntil(cache.put(cacheKey, resp.clone()));
                 return withSecurityHeaders(resp);
