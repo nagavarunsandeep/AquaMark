@@ -2053,8 +2053,8 @@ export default function SuperAdmin() {
                 </div>
                 <div className={`max-w-md w-full rounded-3xl border p-6 sm:p-8 shadow-xl space-y-5 ${cardBg}`}>
                     <div className="flex items-center gap-3">
-                        <div className="w-12 h-12 rounded-2xl bg-teal-50 border border-teal-200 flex items-center justify-center p-1.5 shrink-0">
-                            <img src="/favicon.svg" alt="AquaMark" className="w-full h-full object-contain" />
+                        <div className="w-13 h-13 rounded-2xl bg-white border border-teal-300/80 shadow-xs overflow-hidden flex items-center justify-center shrink-0">
+                            <img src="/favicon.svg" alt="AquaMark" className="w-full h-full object-cover scale-[1.22]" />
                         </div>
                         <div>
                             <h1 className="text-xl font-black tracking-tight">AquaMark Super Admin</h1>
@@ -2118,8 +2118,8 @@ export default function SuperAdmin() {
             <header className={`border-b sticky top-0 z-40 ${cardBg}`}>
                 <div className="max-w-7xl mx-auto px-3 sm:px-6 py-2.5 sm:py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
                     <div className="flex items-center gap-2.5 min-w-0">
-                        <div className="w-10 h-10 shrink-0 rounded-xl bg-teal-50 border border-teal-200 flex items-center justify-center p-1.5">
-                            <img src="/favicon.svg" alt="AquaMark" className="w-full h-full object-contain" />
+                        <div className="w-12 h-12 shrink-0 rounded-2xl bg-white border border-teal-300/80 shadow-xs overflow-hidden flex items-center justify-center">
+                            <img src="/favicon.svg" alt="AquaMark" className="w-full h-full object-cover scale-[1.22]" />
                         </div>
                         <div className="min-w-0">
                             <div className="flex items-center gap-2">

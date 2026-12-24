@@ -4906,7 +4906,7 @@ function AquaMarkApp() {
             <div class="header">
               <div class="brand-wrap">
                 <div class="logo-box">
-                  <img src="/favicon.svg" alt="Aqua Mark" style="width:100%;height:100%;object-fit:contain;" />
+                  <img src="/favicon.svg" alt="Aqua Mark" style="width:100%;height:100%;object-fit:cover;transform:scale(1.18);" />
                 </div>
                 <div>
                   <h1 class="brand-title">AQUA MARK</h1>
@@ -6202,8 +6202,8 @@ function AquaMarkApp() {
 
         <header className={`border-b px-3.5 sm:px-6 py-3 sm:py-4 flex items-center justify-between gap-2.5 ${cardBg}`}>
           <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
-            <div className="w-11 h-11 sm:w-12 sm:h-12 shrink-0 rounded-xl bg-teal-50 border border-teal-200 flex items-center justify-center p-1.5 shadow-xs">
-              <img src="/favicon.svg" alt="Aqua Mark Logo" className="w-full h-full object-contain" />
+            <div className="w-12 h-12 sm:w-[54px] sm:h-[54px] shrink-0 rounded-2xl bg-white border border-teal-300/80 overflow-hidden flex items-center justify-center shadow-xs">
+              <img src="/favicon.svg" alt="Aqua Mark Logo" className="w-full h-full object-cover scale-[1.22]" />
             </div>
             <div className="min-w-0">
               <span className="text-base sm:text-lg font-extrabold tracking-tight block leading-tight">Aqua Mark</span>
@@ -6689,19 +6689,18 @@ function AquaMarkApp() {
       {/* TOP NAVBAR */}
       <header className={`border-b sticky top-0 z-40 ${cardBg}`}>
         <div className="max-w-7xl mx-auto px-3 sm:px-6 py-2.5 sm:py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3">
-          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-            <div className="w-10 h-10 shrink-0 rounded-xl bg-teal-50 border border-teal-200 flex items-center justify-center p-1.5">
-              <img src="/favicon.svg" alt="Aqua Mark Logo" className="w-full h-full object-contain" />
+          <div className="flex items-center gap-3 sm:gap-3.5 min-w-0">
+            <div className="w-12 h-12 sm:w-[52px] sm:h-[52px] shrink-0 rounded-2xl bg-white border border-teal-300/80 shadow-xs overflow-hidden flex items-center justify-center">
+              <img src="/favicon.svg" alt="Aqua Mark Logo" className="w-full h-full object-cover scale-[1.22]" />
             </div>
-            <div className="min-w-0">
+            <div className="min-w-0 flex flex-col justify-center gap-1">
               <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                <h1 className="text-base font-extrabold tracking-tight leading-tight">Aqua Mark</h1>
-                <span className="text-[10px] sm:text-[11px] bg-teal-500/15 text-teal-600 border border-teal-500/30 px-2 sm:px-2.5 py-0.5 rounded-full font-bold whitespace-nowrap">
+                <h1 className="text-base sm:text-[17px] font-extrabold tracking-tight leading-none">Aqua Mark</h1>
+                <span className="text-[10px] sm:text-[11px] bg-teal-500/15 text-teal-600 border border-teal-500/30 px-2 sm:px-2.5 py-0.5 rounded-full font-bold whitespace-nowrap leading-tight">
                   {t.portalBadges[currentUser.role] || currentUser.role}
                 </span>
-
               </div>
-              <p className="text-xs opacity-60 truncate">{currentUser.name} • +91 {currentUser.phone}</p>
+              <p className="text-xs opacity-65 truncate leading-tight">{currentUser.name} • +91 {currentUser.phone}</p>
             </div>
           </div>
 
