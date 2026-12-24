@@ -6202,8 +6202,8 @@ function AquaMarkApp() {
 
         <header className={`border-b px-3.5 sm:px-6 py-3 sm:py-4 flex items-center justify-between gap-2.5 ${cardBg}`}>
           <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
-            <div className="w-12 h-12 sm:w-[54px] sm:h-[54px] shrink-0 rounded-2xl bg-white border border-teal-300/80 overflow-hidden flex items-center justify-center shadow-xs">
-              <img src="/favicon.svg" alt="Aqua Mark Logo" className="w-full h-full object-cover scale-[1.22]" />
+            <div className="w-11 h-11 sm:w-12 sm:h-12 shrink-0 rounded-xl bg-white border border-teal-300/80 overflow-hidden flex items-center justify-center p-0.5 shadow-xs">
+              <img src="/favicon.svg" alt="Aqua Mark Logo" className="w-full h-full object-contain scale-[1.03]" />
             </div>
             <div className="min-w-0">
               <span className="text-base sm:text-lg font-extrabold tracking-tight block leading-tight">Aqua Mark</span>
@@ -6689,9 +6689,9 @@ function AquaMarkApp() {
       {/* TOP NAVBAR */}
       <header className={`border-b sticky top-0 z-40 ${cardBg}`}>
         <div className="max-w-7xl mx-auto px-3 sm:px-6 py-2.5 sm:py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3">
-          <div className="flex items-center gap-3 sm:gap-3.5 min-w-0">
-            <div className="w-12 h-12 sm:w-[52px] sm:h-[52px] shrink-0 rounded-2xl bg-white border border-teal-300/80 shadow-xs overflow-hidden flex items-center justify-center">
-              <img src="/favicon.svg" alt="Aqua Mark Logo" className="w-full h-full object-cover scale-[1.22]" />
+          <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
+            <div className="w-11 h-11 shrink-0 rounded-xl bg-white border border-teal-300/80 shadow-xs overflow-hidden flex items-center justify-center p-0.5">
+              <img src="/favicon.svg" alt="Aqua Mark Logo" className="w-full h-full object-contain scale-[1.03]" />
             </div>
             <div className="min-w-0 flex flex-col justify-center gap-1">
               <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">

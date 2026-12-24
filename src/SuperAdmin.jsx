@@ -2053,8 +2053,8 @@ export default function SuperAdmin() {
                 </div>
                 <div className={`max-w-md w-full rounded-3xl border p-6 sm:p-8 shadow-xl space-y-5 ${cardBg}`}>
                     <div className="flex items-center gap-3">
-                        <div className="w-13 h-13 rounded-2xl bg-white border border-teal-300/80 shadow-xs overflow-hidden flex items-center justify-center shrink-0">
-                            <img src="/favicon.svg" alt="AquaMark" className="w-full h-full object-cover scale-[1.22]" />
+                        <div className="w-12 h-12 rounded-xl bg-white border border-teal-300/80 shadow-xs overflow-hidden flex items-center justify-center p-0.5 shrink-0">
+                            <img src="/favicon.svg" alt="AquaMark" className="w-full h-full object-contain scale-[1.03]" />
                         </div>
                         <div>
                             <h1 className="text-xl font-black tracking-tight">AquaMark Super Admin</h1>
@@ -2118,8 +2118,8 @@ export default function SuperAdmin() {
             <header className={`border-b sticky top-0 z-40 ${cardBg}`}>
                 <div className="max-w-7xl mx-auto px-3 sm:px-6 py-2.5 sm:py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
                     <div className="flex items-center gap-2.5 min-w-0">
-                        <div className="w-12 h-12 shrink-0 rounded-2xl bg-white border border-teal-300/80 shadow-xs overflow-hidden flex items-center justify-center">
-                            <img src="/favicon.svg" alt="AquaMark" className="w-full h-full object-cover scale-[1.22]" />
+                        <div className="w-11 h-11 shrink-0 rounded-xl bg-white border border-teal-300/80 shadow-xs overflow-hidden flex items-center justify-center p-0.5">
+                            <img src="/favicon.svg" alt="AquaMark" className="w-full h-full object-contain scale-[1.03]" />
                         </div>
                         <div className="min-w-0">
                             <div className="flex items-center gap-2">
